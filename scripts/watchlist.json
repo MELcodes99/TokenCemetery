@@ -1,0 +1,18 @@
+{
+  "_readme": "Famous tokens to check. The pipeline looks each one up on CoinGecko (official listing first, then Solana pools) and only buries it if its data shows an 80%+ fall from peak. Edit freely. 'clones' are keywords whose dead copycat tokens get their own graves.",
+  "groups": [
+    {
+      "category": "celebrity & political",
+      "symbols": ["HAWK", "JENNER", "JASON", "LIBRA", "MELANIA", "TRUMP", "BODEN", "TREMP", "DADDY", "MOTHER", "RICH", "CAR", "OZZY", "SOULJA", "DAVIDO"]
+    },
+    {
+      "category": "OG meme",
+      "symbols": ["BOME", "SLERF", "MYRO", "SILLY", "WYNN", "KPOP", "AMC", "ACAT", "AABL", "PENG", "VONSPEED", "ANALOS", "CHIPI", "SAMO", "WEN", "MICHI", "MANEKI", "MUMU", "PONKE", "BILLY"]
+    },
+    {
+      "category": "scandal",
+      "symbols": ["SHAR", "QUANT"]
+    }
+  ],
+  "clones": ["TRUMP", "MELANIA", "LIBRA", "HAWK", "OZZY", "JENNER", "BODEN", "QUANT"]
+}

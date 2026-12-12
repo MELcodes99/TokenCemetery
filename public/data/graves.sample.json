@@ -1,0 +1,41 @@
+{
+  "note": "SAMPLE DATA ONLY. These tokens are made up for the 3D scene. Real graves will come from the CoinGecko data pipeline.",
+  "graves": [
+    {
+      "slot": "hero",
+      "symbol": "$MOONLETTUCE",
+      "born": "2026-03-03",
+      "died": "2026-03-12",
+      "peakMarketCapUsd": 4200000,
+      "cause": "liquidity pulled",
+      "epitaph": ["Promised the moon,", "delivered the floor."]
+    },
+    {
+      "slot": "right",
+      "symbol": "$RUGBEAR",
+      "born": "2026-01-09",
+      "died": "2026-01-10",
+      "peakMarketCapUsd": 880000,
+      "cause": "dev dumped",
+      "epitaph": ["Up only,", "for four hours."]
+    },
+    {
+      "slot": "back",
+      "symbol": "$HODLFROG",
+      "born": "2025-06-02",
+      "died": "2025-10-30",
+      "peakMarketCapUsd": 12000000,
+      "cause": "slow bleed",
+      "epitaph": ["He held.", "Nobody else did."]
+    },
+    {
+      "slot": "far",
+      "symbol": "$SAFEPIE",
+      "born": "2025-08-14",
+      "died": "2025-08-20",
+      "peakMarketCapUsd": 2100000,
+      "cause": "hype faded",
+      "epitaph": ["Trended for a day,", "forgotten in a week."]
+    }
+  ]
+}

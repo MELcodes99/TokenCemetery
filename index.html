@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <title>Token Cemetery</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div id="loader">
+      <div class="loader-title">TOKEN CEMETERY</div>
+      <div class="loader-sub">rest in pump</div>
+      <div id="loader-status">Digging graves…</div>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="brand">
+        <span class="brand-title">Token Cemetery</span>
+        <span class="brand-sub">Where Solana tokens go to rest</span>
+      </div>
+
+      <div class="search">
+        <input id="search" type="search" placeholder="Search a dead token…  ( / )" autocomplete="off" spellcheck="false" />
+        <ul id="results" class="hidden"></ul>
+      </div>
+
+      <div class="shots">
+        <button data-shot="gate">Gate</button>
+        <button data-shot="field">Field</button>
+        <button data-shot="chapel">Chapel</button>
+        <button id="sound" title="Sound (M)">Sound off</button>
+      </div>
+
+      <div id="walker">
+        <span id="walker-count"></span>
+        <span id="walker-name"></span>
+      </div>
+      <div class="hint">← → walk between graves · ↑ ↓ closer / step back · / search · M sound</div>
+      <div class="attribution">Data: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> · <span id="data-label">sample data</span></div>
+    </div>
+
+    <div id="pad" class="hidden">
+      <button data-k="up" aria-label="Closer">▲</button>
+      <div class="pad-row">
+        <button data-k="left" aria-label="Previous grave">◀</button>
+        <button data-k="info" aria-label="Grave info">ⓘ</button>
+        <button data-k="right" aria-label="Next grave">▶</button>
+      </div>
+      <button data-k="down" aria-label="Step back">▼</button>
+    </div>
+    <button id="pad-search" class="hidden" aria-label="Search">⌕</button>
+
+    <aside id="panel" class="hidden">
+      <button id="panel-close" aria-label="Close">×</button>
+      <div class="panel-rip">R.I.P.</div>
+      <div class="panel-head">
+        <img id="p-img" alt="" class="hidden" />
+        <div>
+          <h2 id="p-name"></h2>
+          <div id="p-full" class="muted"></div>
+        </div>
+      </div>
+      <div id="p-dates" class="muted"></div>
+      <svg id="p-chart" viewBox="0 0 280 60" preserveAspectRatio="none"></svg>
+      <dl>
+        <dt>Peak market cap</dt><dd id="p-peak"></dd>
+        <dt>Down from peak</dt><dd id="p-down"></dd>
+        <dt>Lifespan</dt><dd id="p-life"></dd>
+        <dt>Liquidity left</dt><dd id="p-liq"></dd>
+        <dt>Launched on</dt><dd id="p-dex"></dd>
+        <dt>Status</dt><dd id="p-status"></dd>
+        <dt>Type</dt><dd id="p-cat"></dd>
+        <dt>Cause of death</dt><dd id="p-cause" class="cause"></dd>
+      </dl>
+      <p id="p-detail" class="detail"></p>
+      <blockquote id="p-epitaph"></blockquote>
+      <div class="panel-actions">
+        <a id="p-link" target="_blank" rel="noopener">View chart</a>
+        <button id="p-flower" disabled>Lay a flower (soon)</button>
+      </div>
+      <div class="panel-foot">Data: CoinGecko</div>
+    </aside>
+
+    <div id="toast" class="hidden"></div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
