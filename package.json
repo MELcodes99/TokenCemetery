@@ -10,6 +10,8 @@
     "fetch-data": "node scripts/fetch-graves.mjs"
   },
   "dependencies": {
+    "@solana/web3.js": "^1.99.0",
+    "buffer": "^6.0.3",
     "three": "0.128.0"
   },
   "devDependencies": {

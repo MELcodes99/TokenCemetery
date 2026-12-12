@@ -311,6 +311,35 @@ async function enrich(m, address, category, famousFlag, status, liq) {
   return g;
 }
 
+// ---------- survivors: best-performing Solana tokens for the chapel ----------
+const NOT_A_SURVIVOR = /(^|-)(usd|usdc|usdt|pyusd|eur|wrapped|bridged|staked|liquid-staking|wormhole|msol|jitosol|bsol|jupsol|inf|wbtc|weth|cbbtc|tbtc|lst)(-|$)/;
+async function survivors(sol) {
+  const rows = [];
+  for (let page = 1; page <= 2; page++) {
+    const j = await tryApi('/coins/markets', { vs_currency: 'usd', category: 'solana-ecosystem', per_page: 250, page, order: 'market_cap_desc' });
+    if (!Array.isArray(j) || !j.length) break; rows.push(...j);
+  }
+  const solRow = await tryApi('/coins/markets', { vs_currency: 'usd', ids: 'solana' });
+  if (Array.isArray(solRow) && solRow[0] && !rows.some((r) => r.id === 'solana')) rows.unshift(solRow[0]);
+  const cands = rows.filter((m) => (m.id === 'solana' || sol.has(m.id)) && m.market_cap > 0 && !NOT_A_SURVIVOR.test(m.id) && !NOT_A_SURVIVOR.test((m.symbol || '').toLowerCase()) && !/usd|eur/i.test(m.symbol || ''))
+    .sort((a, b) => (a.id === 'solana' ? -1 : b.id === 'solana' ? 1 : b.market_cap - a.market_cap)).slice(0, 40);
+  const out = [];
+  for (const m of cands) {
+    if (out.length >= 10) break;
+    const chart = await tryApi(`/coins/${m.id}/market_chart`, { vs_currency: 'usd', days: 'max', interval: 'daily' });
+    const prices = (chart?.prices || []).filter((p) => p[1] > 0);
+    if (prices.length < 30) continue;
+    const launch = prices[0][1], now = m.current_price || prices[prices.length - 1][1], mult = now / launch;
+    if (!(mult >= 10)) { no('survivor: under 10x since launch', { symbol: (m.symbol || '').toUpperCase() }, `${mult.toFixed(1)}x`); continue; }
+    out.push({ id: m.id, symbol: `$${(m.symbol || '').toUpperCase()}`, name: m.name, image: m.image || null, marketCapUsd: Math.round(m.market_cap),
+      launchDate: new Date(prices[0][0]).toISOString().slice(0, 10), launchPriceUsd: launch, priceUsd: now, multiple: Math.round(mult * 10) / 10,
+      url: `https://www.coingecko.com/en/coins/${m.id}` });
+    process.stdout.write(`\r  ${out.length} survivors found   `);
+  }
+  process.stdout.write('\n');
+  return out;
+}
+
 // ---------- main ----------
 async function main() {
   console.log(`Token Cemetery data pipeline (base ${BASE})`);
@@ -405,6 +434,10 @@ async function main() {
     }
   }
 
+  console.log('Survivors for the chapel (10x+ since launch)…');
+  const legends = await survivors(sol);
+  console.log('  ' + (legends.map((l) => `${l.symbol} ${l.multiple}x`).join(', ') || 'none'));
+
   console.log('\nWhy tokens were skipped:');
   for (const [r, n] of Object.entries(reject).sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(5)}  ${r}   e.g. ${rejectEx[r].join(', ')}`);
 
@@ -421,6 +454,7 @@ async function main() {
     method: `Dead = ${DEAD_DROP}%+ below all-time high with 24h volume under $${MAX_VOLUME} (CoinGecko /coins/markets, Solana categories). Famous tokens from the watchlist: buried at 80%+ down; dead if ${DEAD_DROP}%+ down and low volume, otherwise zombie (still trades). Peak market cap from CoinGecko market-cap history.`,
     stats: { graves: kept.length, coinsScanned: coins.size, deadFound: deadCands.length, famous: famousGraves.length, byCause: count('cause'), byStatus: count('status'), byCategory: count('category'), medianLifespanDays: lifespans.length ? Math.round(lifespans[lifespans.length >> 1]) : null },
     graves: kept,
+    survivors: legends,
   };
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
   fs.writeFileSync(OUT, JSON.stringify(out, null, 2));

@@ -29,7 +29,7 @@
           <div><kbd>/</kbd> search a token · <kbd>M</kbd> sound · <kbd>Esc</kbd> free the mouse</div>
         </div>
         <div class="controls touch-only">
-          <div>Left stick to walk · drag to look around</div>
+          <div>Thumb anywhere on the left to walk · drag on the right to look</div>
           <div><b>Read</b> the grave you're facing · ◀ ▶ walk to previous / next grave</div>
         </div>
         <div class="start-foot">Headphones recommended · Data: CoinGecko</div>
@@ -46,6 +46,7 @@
         <ul id="results" class="hidden"></ul>
       </div>
       <div class="top-right">
+        <button id="wallet" title="Connect a Solana wallet">Connect wallet</button>
         <button id="sound" title="Sound (M)">Sound on</button>
       </div>
       <div id="crosshair"></div>
@@ -88,9 +89,16 @@
       <blockquote id="p-epitaph"></blockquote>
       <div class="panel-actions">
         <a id="p-link" target="_blank" rel="noopener">View chart</a>
-        <button id="p-flower" disabled>Lay a flower (soon)</button>
+        <button id="p-flower">Lay a flower · 1¢ (F)</button>
       </div>
-      <div class="panel-foot">Data: CoinGecko · press E or move to step back</div>
+      <div id="p-flowers" class="flowers"><span id="p-fcount">No flowers yet</span><span id="p-tx"></span></div>
+      <div class="panel-foot">Data: CoinGecko · flowers live on Solana · E or move to step back</div>
+    </aside>
+    <aside id="wallets" class="hidden">
+      <p>No Solana wallet found in this browser.</p>
+      <a id="w-phantom" target="_blank" rel="noopener">Open in Phantom</a>
+      <a id="w-solflare" target="_blank" rel="noopener">Open in Solflare</a>
+      <button id="w-close">Close</button>
     </aside>
 
     <script type="module" src="/src/main.js"></script>

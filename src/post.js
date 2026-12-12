@@ -33,7 +33,11 @@ const GradeShader = {
 export function makeComposer(renderer, scene, camera, quality) {
   const size = renderer.getSize(new THREE.Vector2());
   const pr = renderer.getPixelRatio();
-  const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
+  // multisampled target keeps edges smooth (plain render targets lose the canvas's antialiasing)
+  let rt;
+  if (renderer.capabilities.isWebGL2) { rt = new THREE.WebGLMultisampleRenderTarget(size.x * pr, size.y * pr, opts); rt.samples = quality === 'low' ? 4 : 4; }
+  else rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, opts);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), quality === 'low' ? 0.5 : 0.65, 0.55, 0.85);

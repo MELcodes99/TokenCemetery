@@ -38,6 +38,8 @@ export function makeFx(ctx) {
     decal(pos, size, intensity, vertical = false, ry = 0) { (vertical ? vert : flat).push([pos.x, pos.y, pos.z, size, intensity, ry]); },
     emitter(pos, color, intensity, distance, flicker = true) { emitters.push({ pos: pos.clone(), color: new THREE.Color(color), intensity, distance, flicker, phase: Math.random() * 10 }); },
     collide(x, z, r) { colliders.push({ x, z, r }); },
+    // oriented rectangle (half sizes hw, hd), rotated like a Three.js object around Y
+    collideBox(x, z, hw, hd, rot = 0) { colliders.push({ x, z, r: Math.hypot(hw, hd), box: { hw, hd, c: Math.cos(rot), s: Math.sin(rot) } }); },
 
     finalize() {
       if (glows.length) {

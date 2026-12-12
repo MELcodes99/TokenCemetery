@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fmtUsd, fmtDates, fmtLifespan } from './format.js';
+import { inChapelArea } from './chapel.js';
 
 export function stoneGeo(w, h, d) {
   const s = new THREE.Shape();
@@ -107,7 +108,7 @@ export function namedPlots(ctx) {
       for (const side of [-1, 1]) {
         if (side === 1 && off < 5 && z > -3.2 && z < 5.2) continue; // hero plot
         const x = px(z) + side * off;
-        if (Math.abs(x - 3) < 4.4 && z < -29.5 && z > -42.5) continue; // chapel
+        if (inChapelArea(x, z, 1.4)) continue; // chapel, its plaza and the Keeper statue
         plots.push({ x, z, side, row });
       }
     }
@@ -119,7 +120,7 @@ export function namedPlots(ctx) {
 export function buildNamedGraves(ctx, graves) {
   const { scene, hgt, R, dummy, T, mats } = ctx;
   const pickables = [], nav = [], candles = [];
-  const small = ctx.quality === 'low' ? 0.36 : 0.5;
+  const small = ctx.quality === 'low' ? 0.5 : 0.6;
   const addPick = (mesh, entry) => { mesh.userData.nav = entry; pickables.push(mesh); };
 
   // hero

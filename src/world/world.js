@@ -42,9 +42,11 @@ export function buildWorld(ctx) {
   // ---- lights ----
   scene.add(new THREE.HemisphereLight(0x3a4870, 0x0a0806, 0.25));
   const sun = new THREE.DirectionalLight(0xa6bcef, 1.6);
-  sun.position.copy(T.moonDir.clone().multiplyScalar(30)); sun.castShadow = true;
-  const sm = ctx.quality === 'low' ? 1024 : 2048; sun.shadow.mapSize.set(sm, sm);
-  Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 80 });
+  // shadows cover the whole cemetery including the chapel (centre the light on the middle of the path)
+  const focus = new THREE.Vector3(0, 0, -16);
+  sun.position.copy(focus).add(T.moonDir.clone().multiplyScalar(45)); sun.target.position.copy(focus); scene.add(sun.target); sun.castShadow = true;
+  const sm = ctx.quality === 'low' ? 2048 : 4096; sun.shadow.mapSize.set(sm, sm);
+  Object.assign(sun.shadow.camera, { left: -36, right: 36, top: 36, bottom: -36, near: 1, far: 110 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; scene.add(sun);
 
   // ---- terrain ----
@@ -93,7 +95,7 @@ export function buildWorld(ctx) {
   const gm = new THREE.InstancedMesh(blade, grassMat, NG); let gi = 0;
   for (let t = 0; t < NG * 3 && gi < NG; t++) {
     let x, z; if (t % 3 < 2) { x = (R() - 0.5) * 16; z = 13 - R() * 22; } else { x = (R() - 0.5) * 44; z = 8.6 - R() * 36; }
-    if (Math.abs(x - px(z)) < PW + 0.02 || onPad(x, z) || (Math.abs(x) < 1.7 && z > 0 && z < 3.6)) continue;
+    if (Math.abs(x - px(z)) < PW + 0.02 || onPad(x, z) || (Math.abs(x) < 1.7 && z > 0 && z < 3.6) || ctx.inChapel(x, z, 0.3)) continue;
     if (x > -2.6 && x < -1.0 && z > 0.4 && z < 1.6) continue;
     if (Math.abs(x) < 0.95 && z > -0.35 && z < 0.3) continue;
     const mown = z > -45 && Math.abs(x - px(z)) < 12.6; // tended strip along the path where the named graves stand
@@ -111,6 +113,7 @@ export function buildWorld(ctx) {
   const lm = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, side: THREE.DoubleSide, envMapIntensity: 0.6 }), 2600);
   for (let i = 0; i < 2600; i++) {
     let x, z; if (i < 1800) { z = 14 - R() * 16; x = px(z) + (R() - 0.5) * 2 * PW; } else { x = (R() - 0.5) * 2.6; z = 0.1 + R() * 1.9; }
+    if (ctx.inChapel(x, z, 0)) { x = px(z); }
     dummy.position.set(x, (onPad(x, z) ? PADY : hgt(x, z) + 0.02) + 0.004, z); dummy.rotation.set((R() - 0.5) * 0.3, R() * 6.28, (R() - 0.5) * 0.3);
     const s = 0.6 + R() * 0.8; dummy.scale.set(s, 1, s); dummy.updateMatrix(); lm.setMatrixAt(i, dummy.matrix);
     const c = R(); col.setRGB(c < 0.4 ? 0.3 : c < 0.7 ? 0.2 : 0.36, c < 0.4 ? 0.12 : c < 0.7 ? 0.09 : 0.2, 0.03); lm.setColorAt(i, col);
@@ -124,11 +127,11 @@ export function buildWorld(ctx) {
 
   // ---- mist + bats ----
   const mists = [];
-  for (let i = 0; i < (ctx.quality === 'low' ? 60 : 120); i++) {
-    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.mist, color: 0x8a98bc, transparent: true, opacity: 0.025 + R() * 0.06, depthWrite: false }));
-    const sc = 6 + R() * 12; s.scale.set(sc, sc * 0.26, 1);
-    let x = (R() - 0.5) * 50; const z = 12 - R() * 55; if (Math.hypot(x, z - 1) < 2.5) x += 4;
-    s.position.set(x, 0.1 + R() * 0.8, z); s.userData.v = 0.05 + R() * 0.12; scene.add(s); mists.push(s);
+  for (let i = 0; i < (ctx.quality === 'low' ? 70 : 150); i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.mist, color: 0x9aa6c8, transparent: true, opacity: 0.1 + R() * 0.16, depthWrite: false }));
+    const sc = 5 + R() * 11; s.scale.set(sc, sc * 0.3, 1); s.material.rotation = (R() - 0.5) * 0.12;
+    let x = (R() - 0.5) * 50; const z = 12 - R() * 55; if (Math.hypot(x, z - 1) < 2.5) x += 4; if (ctx.inChapel(x, z, 0)) x += 14;
+    s.position.set(x, hgt(x, z) + 0.15 + R() * R() * 1.1, z); s.userData.v = 0.05 + R() * 0.12; scene.add(s); mists.push(s);
   }
   updaters.push((t, dt) => mists.forEach((s) => { s.position.x += s.userData.v * dt; if (s.position.x > 25) s.position.x = -25; }));
   const bats = [];
@@ -141,6 +144,52 @@ export function buildWorld(ctx) {
     b.position.copy(moon.position).add(new THREE.Vector3(Math.cos(a) * b.userData.r, Math.sin(a * 2) * 3, 8 + Math.sin(a) * b.userData.r * 0.5));
     b.scale.y = b.userData.s * 0.5 * (0.4 + 0.6 * Math.abs(Math.sin(t * 9 + i)));
   }));
+
+  // ---- stars: thousands of twinkling points, hidden where clouds are thick, denser in the Milky Way ----
+  {
+    const P = [], A = [];
+    let tries = 0;
+    while (P.length / 3 < (ctx.quality === 'low' ? 2600 : 4200) && tries++ < 60000) {
+      const u = R(), v = 0.52 + Math.pow(R(), 0.8) * 0.47;
+      const cd = T.cloudDensity(u, v); if (cd > 0.12 + R() * 0.2) continue;
+      const mw = T.milky(u, v); if (mw < 0.15 && R() < 0.45) continue;
+      const du = Math.min(Math.abs(u - T.MU), 1 - Math.abs(u - T.MU)) * 2; if (Math.hypot(du, v - T.MV) < 0.07) continue; // not inside the moon's glare
+      const phi = (u - 0.5) * 2 * Math.PI, th = (v - 0.5) * Math.PI, r = 300;
+      P.push(Math.cos(phi) * Math.cos(th) * r, Math.sin(th) * r, Math.sin(phi) * Math.cos(th) * r);
+      const mag = Math.pow(R(), 3.2); // most stars faint, a few bright
+      const tint = R(); const c = tint < 0.15 ? [1.0, 0.85, 0.7] : tint < 0.35 ? [0.75, 0.85, 1.0] : [0.95, 0.95, 1.0];
+      A.push(0.35 + mag * 2.6, ...c, R() * 100, (1 - cd) * (0.35 + 0.65 * (1 - Math.min(1, Math.max(0, (0.62 - v) / 0.1)))));
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    const n = P.length / 3, size = new Float32Array(n), col = new Float32Array(n * 3), seed = new Float32Array(n), vis = new Float32Array(n);
+    for (let i = 0; i < n; i++) { size[i] = A[i * 6]; col[i * 3] = A[i * 6 + 1]; col[i * 3 + 1] = A[i * 6 + 2]; col[i * 3 + 2] = A[i * 6 + 3]; seed[i] = A[i * 6 + 4]; vis[i] = A[i * 6 + 5]; }
+    g.setAttribute('size', new THREE.BufferAttribute(size, 1)); g.setAttribute('scol', new THREE.BufferAttribute(col, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 1)); g.setAttribute('vis', new THREE.BufferAttribute(vis, 1));
+    const su = { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } };
+    const stars = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: su, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute float size; attribute vec3 scol; attribute float seed; attribute float vis; uniform float uTime; uniform float uPR; varying vec3 vC; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; float tw = 0.72 + 0.28*sin(uTime*(1.5+fract(seed)*3.0)+seed*7.0) * sin(uTime*0.7+seed); vA = vis*tw; vC = scol; gl_PointSize = size*uPR; }',
+      fragmentShader: 'varying vec3 vC; varying float vA; void main(){ vec2 p = gl_PointCoord-0.5; float d = length(p); float core = smoothstep(0.5,0.0,d); float a = core*core*vA; gl_FragColor = vec4(vC*a*1.6, a); }' }));
+    stars.frustumCulled = false; stars.renderOrder = -1; stars.position.set(0, 0, 0); scene.add(stars);
+    updaters.push((t, dt, cam) => { su.uTime.value = t; su.uPR.value = renderer.getPixelRatio(); if (cam) stars.position.copy(cam.position); });
+
+    // the occasional shooting star
+    const trail = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: T.canvasTex(256, 16, (c, w, h) => { const gr = c.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.85, 'rgba(220,230,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = gr; c.fillRect(0, h * 0.35, w, h * 0.3); }), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0 }));
+    trail.frustumCulled = false; scene.add(trail);
+    let next = 6 + R() * 10, life = 0, dir = new THREE.Vector3(), start = new THREE.Vector3();
+    updaters.push((t, dt, cam) => {
+      if (!cam) return;
+      if (life <= 0 && t > next) {
+        life = 1; const a = R() * Math.PI * 2;
+        start.set(Math.cos(a) * 160, 90 + R() * 60, Math.sin(a) * 160 - 60); dir.set(-Math.cos(a) * 0.6 + (R() - 0.5) * 0.6, -0.35, -Math.sin(a) * 0.6 + (R() - 0.5) * 0.6).normalize();
+        next = t + 12 + R() * 22;
+      }
+      if (life > 0) {
+        life -= dt * 1.1; const p = 1 - life;
+        trail.position.copy(cam.position).add(start).addScaledVector(dir, p * 120);
+        trail.scale.set(28, 0.55, 1); trail.lookAt(cam.position); trail.rotateZ(Math.atan2(dir.y, Math.hypot(dir.x, dir.z)) * 0.6);
+        trail.material.opacity = Math.sin(Math.min(1, p) * Math.PI) * 0.9;
+      } else trail.material.opacity = 0;
+    });
+  }
 
   // ---- fireflies ----
   {
@@ -204,8 +253,8 @@ function buildRose(ctx) {
 function buildCandles(ctx) {
   const { scene, R, mats, hgt, onPad, PADY, glow } = ctx;
   ctx.fx.collide(0, 0, 1.15);
-  const candle = (x, z, h, rad, light) => {
-    const y0 = onPad(x, z) ? PADY : hgt(x, z);
+  const candle = (x, z, h, rad = 0.05, light = false, yAt = null) => {
+    const y0 = yAt != null ? yAt : onPad(x, z) ? PADY : hgt(x, z);
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.9, rad * 2.1, 0.01, 28), mats.wax); pool.position.set(x, y0 + 0.005, z); pool.scale.set(1, 1, 0.8); scene.add(pool);
     const c = new THREE.Mesh(new THREE.CylinderGeometry(rad * 0.92, rad, h, 32), mats.wax); c.position.set(x, y0 + h / 2, z); c.castShadow = true; scene.add(c);
     const lip = new THREE.Mesh(new THREE.TorusGeometry(rad * 0.82, rad * 0.18, 8, 28), mats.wax); lip.rotation.x = Math.PI / 2; lip.position.set(x, y0 + h, z); scene.add(lip);
@@ -221,8 +270,10 @@ function buildCandles(ctx) {
     glow(fp, 0xffa040, 0.16, 0.55); glow(fp, 0xff7a20, 0.7, 0.07);
     const entry = { flame: f, flame2: f2, phase: R() * 10 };
     if (light) ctx.fx.emitter(fp, 0xff9040, 0.3, 3.0);
+    if (rad < 0.045) f.scale.multiplyScalar(0.8);
     ctx.flickers.push(entry);
   };
+  ctx.candle = candle;
   candle(-0.48, 0.42, 0.3, 0.055, true); candle(-0.66, 0.5, 0.22, 0.05, true); candle(-0.56, 0.68, 0.13, 0.05, false);
   candle(0.5, 0.4, 0.24, 0.055, true); candle(0.7, 0.48, 0.32, 0.055, true); candle(0.64, 0.7, 0.15, 0.05, false); candle(0.36, 0.62, 0.11, 0.045, false);
 }
@@ -244,23 +295,6 @@ function buildBuildings(ctx) {
   };
   ctx.MAUSOLEUMS.forEach(([x, z, ry, s]) => mausoleum(x, z, ry, s));
 
-  const ch = new THREE.Group();
-  const add = (geo, a, b, c, mat) => { const m = new THREE.Mesh(geo, mat || mats.darkStone); m.position.set(a, b, c); m.castShadow = m.receiveShadow = true; ch.add(m); return m; };
-  add(new THREE.BoxGeometry(5, 4.6, 9), 0, 2.3, 0, mats.brick);
-  const rs = new THREE.Shape(); rs.moveTo(-2.9, 0); rs.lineTo(0, 3.0); rs.lineTo(2.9, 0); rs.lineTo(-2.9, 0);
-  const rg = new THREE.ExtrudeGeometry(rs, { depth: 9.6, bevelEnabled: false }); rg.translate(0, 0, -4.8); add(rg, 0, 4.6, 0, mats.roof);
-  add(new THREE.BoxGeometry(2.0, 8.5, 2.0), 0, 4.25, 5.2, mats.brick);
-  const spire = add(new THREE.ConeGeometry(1.5, 6, 4), 0, 11.5, 5.2, mats.roof); spire.rotation.y = Math.PI / 4;
-  [-1, 1].forEach((sx) => [-1, 1].forEach((sz) => { const p = add(new THREE.ConeGeometry(0.22, 1.4, 4), sx * 0.95, 9.2, 5.2 + sz * 0.95); p.rotation.y = Math.PI / 4; }));
-  add(new THREE.BoxGeometry(0.1, 1.2, 0.1), 0, 15.0, 5.2, mats.iron); add(new THREE.BoxGeometry(0.6, 0.1, 0.1), 0, 15.2, 5.2, mats.iron);
-  for (let i = -3; i <= 3; i += 2) [-1, 1].forEach((sx) => add(new THREE.BoxGeometry(0.5, 3.2, 0.5), sx * 2.65, 1.6, i * 1.2));
-  const gothic = (w, h) => { const s = new THREE.Shape(); s.moveTo(-w / 2, 0); s.lineTo(-w / 2, h - w * 0.8); s.quadraticCurveTo(-w / 2, h - w * 0.1, 0, h); s.quadraticCurveTo(w / 2, h - w * 0.1, w / 2, h - w * 0.8); s.lineTo(w / 2, 0); s.lineTo(-w / 2, 0); return new THREE.ShapeGeometry(s, 12); };
-  for (let i = -3; i <= 3; i += 2) [-1, 1].forEach((sx) => { const w = new THREE.Mesh(gothic(0.7, 1.9), mats.window); w.position.set(sx * 2.52, 1.3, i * 1.2 + 0.6); w.rotation.y = (sx * Math.PI) / 2; ch.add(w); });
-  { const w = new THREE.Mesh(gothic(0.9, 2.0), mats.window); w.position.set(0, 3.6, 6.21); ch.add(w); const d = new THREE.Mesh(gothic(1.2, 2.4), mats.window); d.position.set(0, 0, 6.21); ch.add(d); }
-  ch.position.set(3, hgt(3, -36), -36); ch.rotation.y = -0.25; scene.add(ch); ch.updateMatrixWorld();
-  [[0, 1.2, 6.4, 2.6], [0, 4.6, 6.4, 2.0], [2.7, 2.2, 1.8, 1.4], [2.7, 2.2, -0.6, 1.4], [2.7, 2.2, 3, 1.4]].forEach(([a, b, c, s]) => glow(new THREE.Vector3(a, b, c).applyMatrix4(ch.matrixWorld), 0xff8a30, s, 0.55));
-  ctx.fx.emitter(new THREE.Vector3(0, 1.5, 8).applyMatrix4(ch.matrixWorld), 0xffa040, 3, 16, false);
-  for (let k = -4.5; k <= 6; k += 1.5) { const v = new THREE.Vector3(0, 0, k).applyMatrix4(ch.matrixWorld); ctx.fx.collide(v.x, v.z, 2.7); }
 }
 
 function lanternHead(ctx, v, s = 1) {

@@ -65,8 +65,9 @@ body:not(.touch) .touch-only { display: none !important; }
 .panel-foot { margin-top: 10px; font-size: 11px; color: #77748a; text-align: center; }
 
 /* mobile controls */
-#joy { position: fixed; left: 22px; bottom: 26px; width: 128px; height: 128px; border-radius: 50%; border: 1px solid rgba(216, 189, 122, .35); background: rgba(10, 9, 14, .35); z-index: 7; touch-action: none; }
-#joy-knob { position: absolute; left: 39px; top: 39px; width: 50px; height: 50px; border-radius: 50%; background: rgba(216, 189, 122, .35); border: 1px solid rgba(216, 189, 122, .6); }
+#joy { position: fixed; left: 22px; bottom: 26px; width: 128px; height: 128px; border-radius: 50%; border: 1px solid rgba(216, 189, 122, .35); background: rgba(10, 9, 14, .3); z-index: 7; pointer-events: none; opacity: .45; transition: opacity .2s; }
+#joy.active { opacity: 1; }
+#joy-knob { will-change: transform; position: absolute; left: 39px; top: 39px; width: 50px; height: 50px; border-radius: 50%; background: rgba(216, 189, 122, .35); border: 1px solid rgba(216, 189, 122, .6); }
 #mbtns { position: fixed; right: 16px; bottom: 26px; z-index: 7; display: grid; grid-template-columns: 56px 56px; gap: 10px; }
 #mbtns button { height: 56px; border-radius: 50%; border: 1px solid rgba(216, 189, 122, .4); background: rgba(10, 9, 14, .55); color: #e8d9b0; font-size: 18px; touch-action: manipulation; }
 #mbtns #m-read { grid-column: 1 / 3; border-radius: 28px; font-size: 16px; letter-spacing: 1px; }
@@ -89,3 +90,14 @@ body:not(.touch) .touch-only { display: none !important; }
 }
 #m-prev { order: 1; } #m-next { order: 2; } #mbtns #m-read { order: 3; }
 #mbtns #m-search { order: 4; grid-column: 1 / 3; height: 42px; border-radius: 21px; font-size: 20px; }
+
+/* flowers + wallet */
+.top-right { display: flex; gap: 8px; }
+#wallet.on { border-color: rgba(140, 220, 160, .55); color: #bfe8c8; }
+.flowers { display: flex; justify-content: space-between; gap: 8px; margin-top: 8px; font-size: 13px; color: #cfc6b4; }
+.flowers a { color: #d8bd7a; }
+#p-flower.busy { opacity: .7; cursor: progress; }
+#wallets { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 20; background: rgba(12, 10, 18, .94); border: 1px solid rgba(216, 189, 122, .4); border-radius: 10px; padding: 18px; display: flex; flex-direction: column; gap: 10px; width: min(320px, 86vw); text-align: center; color: #e8e2d4; }
+#wallets.hidden { display: none; }
+#wallets a, #wallets button { background: rgba(14, 12, 20, .7); color: #e8e2d4; border: 1px solid rgba(216, 189, 122, .35); border-radius: 6px; padding: 9px 12px; text-decoration: none; font-size: 15px; }
+@media (max-width: 760px) { #wallet { font-size: 12px; padding: 6px 9px; } }

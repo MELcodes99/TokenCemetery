@@ -42,6 +42,14 @@ export function makeTextures({ R, N }) {
   // ---- sky (equirectangular): gradient, moon halo, clouds, stars, mountains ----
   const SW = 2048, SH = 1024, MU = 0.2815, MV = 0.583;
   const mtn = (u) => 0.518 + 0.045 * fbm(u * 9, 3.3, 4) + 0.03 * Math.pow(Math.max(0, Math.sin(u * Math.PI * 6 + 1)), 3);
+  const cloudDensity = (u, v) => {
+    if (v <= 0.5) return 1;
+    const n = fbm(u * 7, v * 16, 6), n2 = fbm(u * 22 + 5, v * 40, 4);
+    const band = Math.min(1, Math.max(0, (v - 0.505) / 0.05)) * Math.min(1, Math.max(0, (0.93 - v) / 0.15));
+    return Math.min(1, Math.max(0, (n - 0.42) / 0.22)) * band * (0.75 + 0.5 * n2);
+  };
+  // faint Milky Way: a tilted band of soft noise across the sky
+  const milky = (u, v) => { const d = Math.abs(v - (0.78 + 0.12 * Math.sin(u * Math.PI * 2 + 1.2))); return Math.max(0, 1 - d / 0.07) * (0.4 + 0.6 * fbm(u * 30, v * 30, 4)); };
   const sky = dataTex(SW, SH, (x, y) => {
     const u = x / SW, v = 1 - y / SH;
     const du = Math.min(Math.abs(u - MU), 1 - Math.abs(u - MU)) * 2, dv = v - MV, dm = Math.hypot(du, dv);
@@ -49,6 +57,7 @@ export function makeTextures({ R, N }) {
     let r = 28 - 24 * hz, g = 38 - 30 * hz, b = 64 - 42 * hz;
     const halo = Math.exp(-dm / 0.06) * 0.9 + Math.exp(-dm / 0.2) * 0.35;
     r += 70 * halo; g += 82 * halo; b += 110 * halo;
+    if (v > 0.55) { const mw = milky(u, v) * (1 - cloudDensity(u, v)); r += 22 * mw; g += 24 * mw; b += 34 * mw; }
     if (v > 0.5) {
       const n = fbm(u * 7, v * 16, 6), n2 = fbm(u * 22 + 5, v * 40, 4);
       const band = Math.min(1, Math.max(0, (v - 0.505) / 0.05)) * Math.min(1, Math.max(0, (0.93 - v) / 0.15));
@@ -56,7 +65,6 @@ export function makeTextures({ R, N }) {
       const lit = Math.exp(-dm / 0.09) * 1.3 + Math.exp(-dm / 0.3) * 0.4, edge = Math.min(1, Math.max(0, (0.62 - n) / 0.2));
       const k = lit * (0.4 + edge);
       r = r * (1 - dens) + (22 + 150 * k) * dens; g = g * (1 - dens) + (28 + 160 * k) * dens; b = b * (1 - dens) + (46 + 185 * k) * dens;
-      if (dens < 0.08 && v > 0.6 && hsh(x * 7, y * 13) > 0.996) { const s = 120 + hsh(x, y * 3) * 135; r = g = s; b = s + 10; }
     }
     const m = mtn(u);
     if (v < m && v > 0.48) {
@@ -147,12 +155,36 @@ export function makeTextures({ R, N }) {
       g.beginPath(); g.moveTo(x, 0); let y = 0, xx = x; while (y < h) { y += 10 + R() * 30; xx += (R() - 0.5) * 6; g.lineTo(xx, y); } g.stroke();
     }
   });
-  const mist = canvasTex(256, 128, (g) => {
-    for (let i = 0; i < 50; i++) { const x = 40 + R() * 176, y = 44 + R() * 40, r = 20 + R() * 40; const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 128); }
+  // drifting mist wisp: soft fbm noise, stretched wide, faded at the edges
+  const mist = canvasTex(512, 160, (g, w, h) => {
+    const im = g.createImageData(w, h), d = im.data, ox = R() * 100;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = x / w, v = y / h, o = (y * w + x) * 4;
+      const edge = Math.sin(Math.PI * u) * Math.pow(Math.sin(Math.PI * v), 1.6);
+      const n = fbm(u * 5 + ox, v * 2.2, 5), wisp = Math.max(0, n - 0.38) * 2.2;
+      d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = Math.min(255, 255 * edge * wisp * 0.9);
+    }
+    g.putImageData(im, 0, 0);
   });
   const bat = canvasTex(64, 32, (g) => {
     g.fillStyle = '#050508'; g.beginPath(); g.moveTo(32, 14); g.quadraticCurveTo(20, 2, 2, 8); g.quadraticCurveTo(10, 12, 8, 20); g.quadraticCurveTo(18, 14, 26, 22); g.lineTo(32, 18); g.lineTo(38, 22); g.quadraticCurveTo(46, 14, 56, 20); g.quadraticCurveTo(54, 12, 62, 8); g.quadraticCurveTo(44, 2, 32, 14); g.fill();
   });
 
-  return { canvasTex, glowTex, sky, moonDir, moon, stoneNormal, stoneMap, cobble, brick, ground, bark, mist, bat };
+  // ashlar masonry (cut stone blocks) for the chapel
+  const AW = 1024, ahH = new Float32Array(AW * AW), rowH = 64;
+  const rowsOff = []; for (let r = 0; r < AW / rowH; r++) { const cuts = [0]; let x = 0; while (x < AW) { x += 110 + R() * 120; cuts.push(Math.min(AW, x)); } rowsOff.push(cuts); }
+  const ashlarMap = dataTex(AW, AW, (x, y) => {
+    const r = Math.floor(y / rowH), cuts = rowsOff[r], ly = y % rowH; let ci = 0; while (cuts[ci + 1] <= x) ci++;
+    const lx = x - cuts[ci], bw = cuts[ci + 1] - cuts[ci], k = y * AW + x;
+    const edge = Math.min(lx, bw - lx, ly, rowH - ly), mortar = edge < 3;
+    const n = fbm(x / 30, y / 30, 4), chip = fbm(x / 7, y / 7, 2);
+    ahH[k] = mortar ? 0 : Math.min(1, edge / 6) * (0.75 + 0.25 * n) - (chip > 0.72 ? 0.25 : 0);
+    if (mortar) return [48, 46, 44];
+    const tone = hsh(r * 13 + ci, ci * 7 + r), b = 92 + tone * 34 + n * 34 - (chip > 0.72 ? 16 : 0);
+    const moss = fbm(x / 60 + 9, y / 60, 3) > 0.62 && y > AW * 0.75 ? 1 : 0;
+    return moss ? [b * 0.62, b * 0.72, b * 0.5] : [b, b * 0.985, b * 0.95];
+  });
+  const ashlar = { map: ashlarMap, normal: normalFromHeight(ahH, AW, AW, 5) };
+
+  return { canvasTex, glowTex, ashlar, cloudDensity, milky, MU, MV, sky, moonDir, moon, stoneNormal, stoneMap, cobble, brick, ground, bark, mist, bat };
 }
