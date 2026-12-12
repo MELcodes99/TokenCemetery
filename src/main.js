@@ -1,13 +1,13 @@
-// Token Cemetery: entry point. Builds the 3D world, then wires up walking between
-// graves (keyboard + mobile pad), search, the info panel, sound and camera shots.
+// Token Cemetery: first-person walk through a cemetery of dead Solana tokens.
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { makeRng, makeNoise } from './world/noise.js';
 import { makeTextures } from './world/textures.js';
 import { makeMaterials, buildWorld } from './world/world.js';
-import { buildNamedGraves, buildGraveField } from './world/graves.js';
+import { buildNamedGraves, buildGraveField, namedPlots } from './world/graves.js';
+import { makeFx } from './world/fx.js';
 import { makeComposer } from './post.js';
 import { createAmbience } from './audio.js';
+import { createPlayer } from './player.js';
 import { fmtUsd, fmtDates, fmtLifespan } from './world/format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -16,39 +16,30 @@ const isTouch = matchMedia('(pointer: coarse)').matches;
 const isSmall = window.innerWidth < 760;
 const quality = params.get('q') || (isTouch || isSmall ? 'low' : 'high');
 if (isTouch) document.body.classList.add('touch');
-
 const status = (t) => { const el = $('loader-status'); if (el) el.textContent = t; return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
-
-// Overview shots: [position, target]
-const SHOTS = {
-  gate: [[-1.65, 1.45, 14.6], [-2.15, 1.95, 0]],
-  field: [[8.5, 4.2, 4.5], [-2, 0.2, -13]],
-  chapel: [[0.2, 2.1, -16], [3.2, 3.8, -36]],
-};
 
 async function loadGraves() {
   for (const [url, live] of [['/data/graves.json', true], ['/data/graves.sample.json', false]]) {
-    try {
-      const r = await fetch(url, { cache: 'no-store' });
-      if (!r.ok) continue;
-      const j = await r.json();
-      if (j.graves && j.graves.length) return { ...j, live };
-    } catch (e) { /* try next */ }
+    try { const r = await fetch(url, { cache: 'no-store' }); if (!r.ok) continue; const j = await r.json(); if (j.graves?.length) return { ...j, live }; } catch (e) { /* next */ }
   }
   return { graves: [], live: false };
 }
 
 async function main() {
+  const maxPR = Math.min(window.devicePixelRatio, quality === 'low' ? 1.25 : 1.5);
+  let pixelRatio = maxPR;
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === 'low' ? 1.25 : 2));
+  renderer.setPixelRatio(pixelRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.NoToneMapping; // tone mapping happens in the grade pass
+  renderer.shadowMap.autoUpdate = false; // the world is static: render shadows once
+  renderer.toneMapping = THREE.NoToneMapping;
   $('app').appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x1c2439, 0.032);
-  const camera = new THREE.PerspectiveCamera(isSmall ? 60 : 50, window.innerWidth / window.innerHeight, 0.05, 400);
+  scene.fog = new THREE.FogExp2(0x1c2439, 0.034);
+  const camera = new THREE.PerspectiveCamera(isSmall ? 70 : 62, window.innerWidth / window.innerHeight, 0.05, 400);
+  scene.add(camera);
 
   await status('Carving tombstones…');
   const R = makeRng(21), N = makeNoise(R), T = makeTextures({ R, N });
@@ -59,11 +50,13 @@ async function main() {
     hgt: (x, z) => 0.14 * Math.sin(x * 0.35) * Math.cos(z * 0.27) + 0.07 * Math.sin(x * 1.1 + z * 0.6),
     px: (z) => -2.6 + Math.sin(z * 0.09) * 1.1,
     onPad: (x, z) => Math.abs(x) < 1.7 && z > 0.05 && z < 3.65,
-    glow: (pos, color, s, op) => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.glowTex, color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      sp.scale.set(s, s, 1); sp.position.copy(pos); scene.add(sp); return sp;
-    },
+    MAUSOLEUMS: [[-17, -12, 0.45, 1.0], [16, -16, -0.5, 1.1], [-17.8, -27, 0.2, 1.25]],
+    fxScale: { value: 600 },
   };
+  ctx.fx = makeFx(ctx);
+  ctx.glow = (...a) => ctx.fx.glow(...a);
+  ctx.plots = namedPlots(ctx);
+  ctx.reserved = (x, z, r) => Math.abs(x - ctx.px(z)) < 1.6 + r || (Math.abs(x) < 2.2 + r && z > -1.5 && z < 4) || ctx.plots.some((p) => Math.hypot(p.x - x, p.z - z) < r + 0.9);
 
   await status('Lighting candles…');
   const world = buildWorld(ctx);
@@ -73,51 +66,23 @@ async function main() {
   $('data-label').textContent = data.live ? `updated ${new Date(data.generatedAt).toLocaleDateString()}` : 'sample data';
   const { pickables, nav } = buildNamedGraves(ctx, data.graves);
   const field = buildGraveField(ctx);
-  console.log(`[cemetery] ${nav.length} named graves, ${field.count} field graves, ${field.candles} candles, quality=${quality}`);
+  const fxStats = ctx.fx.finalize();
+  console.log(`[cemetery] ${nav.length} named graves, ${field.count} field graves, ${fxStats.glows} glows, ${fxStats.emitters} light sources, quality=${quality}`);
 
-  // ---------- camera, controls, tweening ----------
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true; controls.dampingFactor = 0.06;
-  controls.minDistance = 0.6; controls.maxDistance = 40; controls.maxPolarAngle = Math.PI * 0.49;
-  let tween = null;
-  const flyTo = (p, t, instant) => {
-    p = p instanceof THREE.Vector3 ? p : new THREE.Vector3(...p); t = t instanceof THREE.Vector3 ? t : new THREE.Vector3(...t);
-    if (instant) { camera.position.copy(p); controls.target.copy(t); controls.update(); tween = null; return; }
-    const dist = camera.position.distanceTo(p);
-    tween = { p0: camera.position.clone(), t0: controls.target.clone(), p1: p, t1: t, k: 0, dur: Math.min(2.4, 0.9 + dist * 0.06) };
+  await status('Opening the gates…');
+  const player = createPlayer(ctx, camera, renderer.domElement);
+  // the lantern you carry: a warm light just below and right of your eyes
+  const lantern = new THREE.PointLight(0xffb066, 0.85, 7, 2); lantern.position.set(0.28, -0.3, -0.25); camera.add(lantern);
+  const post = makeComposer(renderer, scene, camera, quality);
+  const applySize = () => {
+    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
+    renderer.setPixelRatio(pixelRatio); renderer.setSize(window.innerWidth, window.innerHeight); post.setSize(window.innerWidth, window.innerHeight);
+    ctx.fx.setScale(camera, window.innerHeight * pixelRatio); ctx.fxScale.value = window.innerHeight * pixelRatio / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
   };
-  const setActiveShot = (name) => document.querySelectorAll('.shots button[data-shot]').forEach((b) => b.classList.toggle('active', b.dataset.shot === name));
-  const goShot = (name, instant) => { setActiveShot(name); flyTo(...SHOTS[name], instant); };
-  document.querySelectorAll('.shots button[data-shot]').forEach((b) => b.addEventListener('click', () => goShot(b.dataset.shot)));
+  window.addEventListener('resize', applySize); applySize();
 
-  // ---------- walking between graves ----------
-  const focusLight = new THREE.PointLight(0xffa050, 0, 3.2, 2); scene.add(focusLight);
-  const ZOOM = [{ d: 1.45, y: 0.15 }, { d: 2.5, y: 0.55 }, { d: 4.8, y: 1.9 }];
-  let cur = 0; // walking starts at the grave nearest the gate
-  let zoom = 1, walking = false;
+  // ---------- panel ----------
   const panel = $('panel');
-
-  function graveView(e, z) {
-    const Z = ZOOM[z], side = e.hero ? 0.25 : 0.2;
-    const right = new THREE.Vector3(e.dir.z, 0, -e.dir.x);
-    const p = e.pos.clone().addScaledVector(e.dir, Z.d * (e.hero ? 1.15 : 1)).addScaledVector(right, side * Z.d).add(new THREE.Vector3(0, e.height * 0.62 + Z.y, 0));
-    const t = e.pos.clone().add(new THREE.Vector3(0, e.height * (z === 2 ? 0.4 : 0.58), 0));
-    return [p, t];
-  }
-  function goToGrave(i, opts = {}) {
-    if (!nav.length) return;
-    cur = (i + nav.length) % nav.length; walking = true; setActiveShot(null);
-    const e = nav[cur];
-    flyTo(...graveView(e, zoom), opts.instant);
-    focusLight.position.copy(e.pos).addScaledVector(e.dir, 0.9).add(new THREE.Vector3(0, 0.6, 0)); focusLight.intensity = e.hero ? 0 : 0.9;
-    $('walker-count').textContent = `${cur + 1} / ${nav.length}`;
-    $('walker-name').textContent = e.grave.symbol;
-    if (opts.panel !== false && (!isSmall || opts.panel)) showPanel(e.grave);
-  }
-  const step = (d) => { if (!walking) goToGrave(cur); else goToGrave(cur + d); };
-  const zoomBy = (d) => { zoom = Math.max(0, Math.min(2, zoom + d)); if (!walking) goToGrave(cur); else flyTo(...graveView(nav[cur], zoom)); };
-
-  // ---------- info panel ----------
   function showPanel(g) {
     $('p-name').textContent = g.symbol;
     $('p-full').textContent = g.name && g.name.toUpperCase() !== g.symbol.replace('$', '').toUpperCase() ? g.name : '';
@@ -127,10 +92,9 @@ async function main() {
     $('p-down').textContent = g.drawdownPct != null ? `-${g.drawdownPct}%` : '—';
     $('p-life').textContent = fmtLifespan(g);
     $('p-liq').textContent = g.liquidityNowUsd != null ? fmtUsd(g.liquidityNowUsd) : '—';
-    $('p-dex').textContent = g.dex || '—';
-    $('p-cause').textContent = g.cause;
     $('p-status').textContent = g.status === 'zombie' ? 'Zombie (still trades)' : 'Dead';
     $('p-cat').textContent = g.category && g.category !== 'unknown' ? g.category : '—';
+    $('p-cause').textContent = g.cause;
     $('p-detail').textContent = g.causeDetail || '';
     $('p-epitaph').textContent = (g.epitaph || []).join(' ');
     const link = $('p-link'); if (g.url) { link.href = g.url; link.classList.remove('hidden'); } else link.classList.add('hidden');
@@ -142,7 +106,38 @@ async function main() {
     } else svg.classList.add('hidden');
     panel.classList.remove('hidden');
   }
-  $('panel-close').addEventListener('click', () => panel.classList.add('hidden'));
+  $('panel-close').addEventListener('click', () => { panel.classList.add('hidden'); player.leaveSpecial(); });
+
+  // ---------- grave navigation ----------
+  let cur = -1;
+  const read = (e) => { cur = e.index; player.readGrave(e); showPanel(e.grave); };
+  const goTo = (i) => { if (!nav.length) return; cur = (i + nav.length) % nav.length; panel.classList.add('hidden'); player.walkTo(nav[cur]); };
+  player.on('arrive', (e) => read(e));
+  player.on('step', (surface, run) => amb.step(surface, run));
+
+  // which grave am I facing?
+  const fwd = new THREE.Vector3(), toG = new THREE.Vector3();
+  let facing = null;
+  function updateFacing() {
+    camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    let best = null, bestScore = -1;
+    for (const e of nav) {
+      toG.set(e.pos.x - camera.position.x, 0, e.pos.z - camera.position.z);
+      const d = toG.length(); if (d > 4.2) continue;
+      const dot = toG.normalize().dot(fwd); if (dot < 0.72) continue;
+      const score = dot - d * 0.12; if (score > bestScore) { bestScore = score; best = e; }
+    }
+    facing = best;
+    const p = $('prompt');
+    if (best && player.mode === 'walk') { p.innerHTML = isTouch ? `<b>${best.grave.symbol}</b>` : `<b>E</b> read ${best.grave.symbol}`; p.classList.remove('hidden'); }
+    else p.classList.add('hidden');
+    $('m-read').disabled = !(best || player.mode === 'read');
+    $('m-read').textContent = player.mode === 'read' ? 'Back' : 'Read';
+  }
+  const toggleRead = () => {
+    if (player.mode === 'read') { player.leaveSpecial(); panel.classList.add('hidden'); }
+    else if (facing) read(facing);
+  };
 
   // ---------- search ----------
   const input = $('search'), results = $('results');
@@ -159,7 +154,8 @@ async function main() {
       : `<li class="empty">No grave for “${input.value.trim()}”. It might still be alive… for now.</li>`;
     results.classList.remove('hidden');
   }
-  const pick = (i) => { input.value = ''; results.classList.add('hidden'); input.blur(); document.body.classList.remove('searching'); goToGrave(i, { panel: true }); };
+  const closeSearch = () => { input.value = ''; results.classList.add('hidden'); input.blur(); document.body.classList.remove('searching'); };
+  const pick = (i) => { closeSearch(); goTo(i); lockPointer(); };
   input.addEventListener('input', runSearch);
   input.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -167,11 +163,10 @@ async function main() {
       sel = (sel + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length;
       [...results.children].forEach((li, i) => li.classList.toggle('sel', i === sel));
     } else if (e.key === 'Enter' && matches[sel]) pick(matches[sel].index);
-    else if (e.key === 'Escape') { input.value = ''; results.classList.add('hidden'); input.blur(); document.body.classList.remove('searching'); }
+    else if (e.key === 'Escape') closeSearch();
     e.stopPropagation();
   });
   results.addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) pick(+li.dataset.i); });
-  $('pad-search').addEventListener('click', () => { document.body.classList.toggle('searching'); if (document.body.classList.contains('searching')) input.focus(); });
 
   // ---------- sound ----------
   const amb = createAmbience();
@@ -184,82 +179,87 @@ async function main() {
     if (wantSound) { amb.start(); amb.setMuted(false); } else amb.setMuted(true);
     updateSoundBtn();
   });
-  const firstGesture = () => { if (wantSound) { amb.start(); amb.setMuted(false); } window.removeEventListener('pointerdown', firstGesture); window.removeEventListener('keydown', firstGesture); };
-  window.addEventListener('pointerdown', firstGesture); window.addEventListener('keydown', firstGesture);
+
+  // ---------- entering / pointer lock ----------
+  const canvas = renderer.domElement;
+  const lockPointer = () => { if (!isTouch && canvas.requestPointerLock) canvas.requestPointerLock(); };
+  const startEl = $('start');
+  $('start-count').textContent = `${nav.length} graves · ${data.graves.filter((g) => g.famous).length} famous · data from CoinGecko`;
+  $('enter').addEventListener('click', () => {
+    startEl.classList.add('hidden'); player.enabled = true;
+    if (wantSound) { amb.start(); amb.setMuted(false); }
+    lockPointer();
+    if (isTouch) { $('joy').classList.remove('hidden'); $('mbtns').classList.remove('hidden'); }
+  });
+  canvas.addEventListener('click', () => { if (player.enabled && document.pointerLockElement !== canvas && player.mode !== 'read') lockPointer(); });
 
   // ---------- keyboard ----------
   window.addEventListener('keydown', (e) => {
-    if (document.activeElement === input) return;
-    switch (e.key) {
-      case 'ArrowRight': e.preventDefault(); step(1); break;
-      case 'ArrowLeft': e.preventDefault(); step(-1); break;
-      case 'ArrowUp': e.preventDefault(); zoomBy(-1); break;
-      case 'ArrowDown': e.preventDefault(); zoomBy(1); break;
-      case '/': e.preventDefault(); input.focus(); break;
-      case 'Escape': panel.classList.add('hidden'); break;
-      case 'm': case 'M': soundBtn.click(); break;
-      case 'i': case 'I': if (walking) showPanel(nav[cur].grave); break;
+    if (document.activeElement === input || !player.enabled) return;
+    switch (e.code) {
+      case 'KeyE': case 'Enter': e.preventDefault(); toggleRead(); break;
+      case 'KeyN': case 'Tab': e.preventDefault(); goTo(cur + 1); break;
+      case 'KeyB': e.preventDefault(); goTo(cur < 0 ? nav.length - 1 : cur - 1); break;
+      case 'Slash': e.preventDefault(); document.exitPointerLock?.(); input.focus(); break;
+      case 'KeyM': soundBtn.click(); break;
     }
+    if (player.mode === 'walk' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) panel.classList.add('hidden');
   });
 
-  // ---------- mobile pad ----------
-  if (isTouch || isSmall) { $('pad').classList.remove('hidden'); $('pad-search').classList.remove('hidden'); }
-  $('pad').addEventListener('click', (e) => {
-    const k = e.target.closest('button')?.dataset.k; if (!k) return;
-    if (k === 'left') step(-1); else if (k === 'right') step(1); else if (k === 'up') zoomBy(-1); else if (k === 'down') zoomBy(1);
-    else if (k === 'info') { if (!walking) goToGrave(cur); if (panel.classList.contains('hidden')) showPanel(nav[cur].grave); else panel.classList.add('hidden'); }
-  });
+  // ---------- touch controls ----------
+  {
+    const joy = $('joy'), knob = $('joy-knob'); let id = null, cx = 0, cy = 0;
+    const set = (x, y) => { const d = Math.hypot(x, y), m = 46, k = d > m ? m / d : 1; knob.style.transform = `translate(${x * k}px, ${y * k}px)`; player.setJoystick((x * k) / m, (y * k) / m); };
+    joy.addEventListener('touchstart', (e) => { e.preventDefault(); const t = e.changedTouches[0]; id = t.identifier; const r = joy.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; set(t.clientX - cx, t.clientY - cy); panel.classList.add('hidden'); }, { passive: false });
+    joy.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === id) set(t.clientX - cx, t.clientY - cy); }, { passive: false });
+    const end = (e) => { for (const t of e.changedTouches) if (t.identifier === id) { id = null; knob.style.transform = ''; player.setJoystick(0, 0); } };
+    joy.addEventListener('touchend', end); joy.addEventListener('touchcancel', end);
+    $('m-read').addEventListener('click', toggleRead);
+    $('m-next').addEventListener('click', () => goTo(cur + 1));
+    $('m-prev').addEventListener('click', () => goTo(cur < 0 ? nav.length - 1 : cur - 1));
+    $('m-search').addEventListener('click', () => { document.body.classList.toggle('searching'); if (document.body.classList.contains('searching')) input.focus(); });
+  }
 
-  // ---------- picking ----------
-  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
-  let down = null;
-  renderer.domElement.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  renderer.domElement.addEventListener('pointerup', (e) => {
-    if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
-    mouse.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
-    ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables, false)[0];
-    if (hit) goToGrave(hit.object.userData.nav.index, { panel: true });
-  });
+  // ---------- test hooks: ?grave=N reads a grave, ?at=x,z,yaw places the player ----------
+  if (params.get('at')) { const [x, z, y] = params.get('at').split(',').map(Number); player.teleport(x, z, y); }
+  if (params.get('grave')) { const e = nav[+params.get('grave')]; if (e) { const s = e.pos.clone().addScaledVector(e.dir, 1.55); player.teleport(s.x, s.z, Math.atan2(e.dir.x, e.dir.z)); read(e); } }
 
-  // ---------- render loop ----------
-  const post = makeComposer(renderer, scene, camera, quality);
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight; camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight); post.setSize(window.innerWidth, window.innerHeight);
-  });
-
-  $('walker-count').textContent = `${nav.length} graves`; $('walker-name').textContent = isTouch ? '▶ to walk' : '→ to walk';
-  const start = params.get('shot');
-  if (start && SHOTS[start]) goShot(start, true);
-  else if (params.get('grave')) goToGrave(+params.get('grave'), { instant: true, panel: false });
-  else goShot('gate', true);
-
+  // ---------- loop ----------
   const clock = new THREE.Clock();
+  let lightTimer = 0, frames = 0, perfTime = 0, first = true, lastNow = performance.now();
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    if (tween) {
-      tween.k = Math.min(1, tween.k + dt / tween.dur); const k = tween.k, e = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2;
-      camera.position.lerpVectors(tween.p0, tween.p1, e); controls.target.lerpVectors(tween.t0, tween.t1, e);
-      if (tween.k >= 1) tween = null;
-    }
-    controls.update();
+    player.update(dt, t);
+    lightTimer -= dt;
+    ctx.fx.updateLights(camera.position, t, dt, lightTimer <= 0);
+    if (lightTimer <= 0) lightTimer = 0.3;
     for (const f of ctx.flickers) {
       const k = 0.82 + 0.12 * Math.sin(t * 17 + f.phase) + 0.08 * Math.sin(t * 31 + f.phase * 2) + 0.05 * Math.random();
-      if (f.light) f.light.intensity = f.base * k;
       if (f.flame) { f.flame.scale.y = 2.6 * (0.9 + 0.15 * k); f.flame2.scale.y = 2.5 * (0.9 + 0.18 * k); }
     }
-    if (focusLight.intensity > 0) focusLight.intensity = 0.9 * (0.85 + 0.1 * Math.sin(t * 13) + 0.05 * Math.random());
     if (ctx.uniforms.time) ctx.uniforms.time.value = t;
     world.updaters.forEach((u) => u(t, dt));
+    if (frames % 6 === 0) updateFacing();
+    const lt = (player.mode === 'read' ? 1.6 : 0.85) * (0.94 + 0.04 * Math.sin(t * 9) + 0.02 * Math.random());
+    lantern.intensity += (lt - lantern.intensity) * Math.min(1, dt * 4);
+    if (first) { renderer.shadowMap.needsUpdate = true; first = false; }
     post.render(t);
+
+    // keep it smooth: lower resolution if frames are slow, raise it when there is headroom
+    const nowMs = performance.now(); frames++; perfTime += (nowMs - lastNow) / 1000; lastNow = nowMs;
+    if (frames % 90 === 0 && !params.get('fixed')) {
+      const fps = 90 / perfTime; perfTime = 0;
+      if (fps < 42 && pixelRatio > 0.7) { pixelRatio = Math.max(0.7, pixelRatio - 0.15); applySize(); }
+      else if (fps > 57 && pixelRatio < maxPR) { pixelRatio = Math.min(maxPR, pixelRatio + 0.1); applySize(); }
+    }
     requestAnimationFrame(frame);
   };
   frame();
 
   $('hud').classList.remove('hidden');
+  startEl.classList.remove('hidden');
   const loader = $('loader'); loader.classList.add('fade'); setTimeout(() => loader.remove(), 900);
-  window.__cemetery = { goToGrave, goShot, nav, amb };
+  window.__cemetery = { nav, player, amb, goTo, read, camera };
 }
 
 main().catch((e) => { console.error(e); status('Something went wrong: ' + e.message); });

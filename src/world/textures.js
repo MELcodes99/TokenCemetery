@@ -84,11 +84,11 @@ export function makeTextures({ R, N }) {
   // ---- weathered stone ----
   const stoneH = new Float32Array(512 * 512);
   for (let y = 0; y < 512; y++) for (let x = 0; x < 512; x++)
-    stoneH[y * 512 + x] = fbm(x / 40, y / 40, 5) * 0.7 + (hsh(x * 3, y * 5) > 0.93 ? -0.25 * hsh(x, y) : 0) + fbm(x / 6, y / 6, 2) * 0.3;
+    stoneH[y * 512 + x] = fbm(x / 40, y / 40, 5) * 0.7 + (hsh(x * 3, y * 5) > 0.975 ? -0.2 * hsh(x, y) : 0) + fbm(x / 6, y / 6, 2) * 0.3;
   const stoneNormal = normalFromHeight(stoneH, 512, 512, 6);
   const stoneMap = (base) => canvasTex(1024, 1024, (g, w, h) => {
     g.fillStyle = base; g.fillRect(0, 0, w, h);
-    for (let i = 0; i < 40000; i++) { const v = R() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v},${R() * 0.25})`; g.fillRect(R() * w, R() * h, R() * 2.5 + 0.5, R() * 2.5 + 0.5); }
+    for (let i = 0; i < 40000; i++) { const v = 60 + R() * 110 | 0; g.fillStyle = `rgba(${v},${v},${v},${R() * 0.12})`; g.fillRect(R() * w, R() * h, R() * 2.5 + 0.5, R() * 2.5 + 0.5); }
     for (let i = 0; i < 80; i++) { g.fillStyle = `rgba(15,15,18,${0.05 + R() * 0.12})`; g.fillRect(R() * w, R() * h * 0.5, 2 + R() * 8, h * (0.2 + R() * 0.6)); }
     for (let i = 0; i < 90; i++) {
       g.fillStyle = R() < 0.55 ? `rgba(${130 + R() * 40 | 0},${135 + R() * 30 | 0},${100 + R() * 20 | 0},${0.25 + R() * 0.3})` : `rgba(55,72,30,${0.35 + R() * 0.35})`;

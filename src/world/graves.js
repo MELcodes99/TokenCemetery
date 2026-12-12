@@ -75,7 +75,7 @@ function overgrow(ctx, stone, w, h, d, amount) {
     dummy.position.set(x, y, z);
     if (front) dummy.rotation.set((R() - 0.5) * 0.8, (R() - 0.5) * 0.8, R() * 6.28);
     else dummy.rotation.set((R() - 0.5) * 0.6, Math.atan2(nx, 0) + (R() - 0.5) * 0.8, R() * 6.28);
-    const s = 0.7 + R() * 0.9; dummy.scale.set(s, s, s); dummy.updateMatrix(); ivy.setMatrixAt(i, dummy.matrix);
+    const s = (w < 1 ? 0.45 : 0.7) + R() * (w < 1 ? 0.5 : 0.8); dummy.scale.set(s, s, s); dummy.updateMatrix(); ivy.setMatrixAt(i, dummy.matrix);
     col.setRGB(0.05 + R() * 0.06, 0.12 + R() * 0.1, 0.03 + R() * 0.03); ivy.setColorAt(i, col);
   });
   ivy.castShadow = true; stone.add(ivy);
@@ -101,17 +101,18 @@ function overgrow(ctx, stone, w, h, d, amount) {
 // The biggest token gets the hero grave; the next ones line the path from the gate inward.
 export function namedPlots(ctx) {
   const { px } = ctx, plots = [];
-  for (const [row, off, z0] of [[0, 2.3, 7], [1, 3.7, 5.8], [2, 5.1, 7], [3, 6.5, 5.8]]) {
-    for (let z = z0; z > -42; z -= 2.4) {
+  const rows = [[0, 2.7, 7], [1, 4.8, 5.5], [2, 6.9, 7], [3, 9.0, 5.5], [4, 11.1, 7]];
+  for (const [row, off, z0] of rows) {
+    for (let z = z0; z > -43; z -= 3.0) {
       for (const side of [-1, 1]) {
-        if (side === 1 && z > -2.2 && z < 4.4) continue; // hero plot
+        if (side === 1 && off < 5 && z > -3.2 && z < 5.2) continue; // hero plot
         const x = px(z) + side * off;
-        if (x > -0.5 && z < -30 && z > -42) continue; // chapel
+        if (Math.abs(x - 3) < 4.4 && z < -29.5 && z > -42.5) continue; // chapel
         plots.push({ x, z, side, row });
       }
     }
   }
-  // fill order: inner row first, nearest the gate first
+  // fill order: inner rows first, nearest the gate first
   return plots.sort((a, b) => a.row - b.row || b.z - a.z || a.side - b.side);
 }
 
@@ -138,10 +139,11 @@ export function buildNamedGraves(ctx, graves) {
   }
 
   // rows
-  const plots = namedPlots(ctx);
+  const plots = ctx.plots || namedPlots(ctx);
   const geo = stoneGeo(0.85, 1.25, 0.2);
   graves.slice(1, plots.length + 1).forEach((g, i) => {
-    const p = plots[i], y0 = hgt(p.x, p.z), ry = -p.side * Math.PI / 2 + (R() - 0.5) * 0.12;
+    const p = plots[i];
+    const y0 = hgt(p.x, p.z), ry = -p.side * Math.PI / 2 + (R() - 0.5) * 0.12;
     const dir = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.5), mats.darkStone);
     base.position.set(p.x, y0 + 0.06, p.z); base.rotation.y = ry; base.receiveShadow = true; scene.add(base);
@@ -153,8 +155,9 @@ export function buildNamedGraves(ctx, graves) {
     face.position.set(0, 1.25 * 0.505, 0.1 + 0.036); stone.add(face);
     if (R() < 0.35) overgrow(ctx, stone, 0.85, 1.25, 0.2, 0.3);
     scene.add(stone);
-    const entry = { grave: g, pos: new THREE.Vector3(p.x, y0, p.z), dir, height: 1.25 };
+    const entry = { grave: g, pos: new THREE.Vector3(p.x, y0, p.z), dir, height: 1.25, order: i };
     addPick(stone, entry); addPick(face, entry); nav.push(entry);
+    ctx.fx.collide(p.x, p.z, 0.62);
     // candles: bigger tokens get more mourners
     const n = g.famous ? 5 + Math.floor(R() * 3) : Math.max(1, Math.min(6, Math.round(Math.log10(Math.max(g.peakMarketCapUsd, 1e4)) - 3.6 + R() * 1.5)));
     for (let k = 0; k < n; k++) {
@@ -163,6 +166,10 @@ export function buildNamedGraves(ctx, graves) {
       candles.push([cx, hgt(cx, cz) - 0.01, cz, 0.06 + R() * 0.18]);
     }
     entry.candles = n;
+    const front = new THREE.Vector3(p.x, y0, p.z).addScaledVector(dir, 0.48);
+    ctx.fx.emitter(front.clone().setY(y0 + 0.35), 0xff9040, 0.18 + 0.05 * n, 3.2);
+    ctx.fx.decal(front.clone().setY(y0 + 0.03), 1.0 + 0.15 * n, 0.25 + 0.05 * n);
+    ctx.fx.decal(new THREE.Vector3(p.x, y0 + 0.5, p.z).addScaledVector(dir, 0.112), 0.9 + 0.08 * n, 0.18 + 0.04 * n, true, ry);
   });
 
   if (candles.length) {
@@ -172,15 +179,13 @@ export function buildNamedGraves(ctx, graves) {
     candles.forEach(([x, y, z, h], i) => {
       dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, h, 1); dummy.updateMatrix(); bodies.setMatrixAt(i, dummy.matrix);
       dummy.position.set(x, y + h + 0.028, z); dummy.scale.set(0.012, 0.03, 0.012); dummy.updateMatrix(); flames.setMatrixAt(i, dummy.matrix);
-      ctx.glow(new THREE.Vector3(x, y + h + 0.03, z), 0xff7a1a, 0.5, 0.8);
-      const dm = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: T.glowTex, color: 0xff6a18, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
-      dm.rotation.x = -Math.PI / 2; dm.position.set(x, y + 0.03, z); scene.add(dm);
+      ctx.glow(new THREE.Vector3(x, y + h + 0.03, z), 0xff7a1a, 0.45, 0.85);
     });
     bodies.castShadow = true; bodies.frustumCulled = flames.frustumCulled = false; scene.add(bodies, flames);
   }
 
   // walking order: from the gate inward
-  nav.sort((a, b) => b.pos.z - a.pos.z || a.pos.x - b.pos.x);
+  nav.sort((a, b) => (a.hero ? -1 : a.order) - (b.hero ? -1 : b.order));
   nav.forEach((e, i) => (e.index = i));
   return { pickables, nav };
 }
@@ -188,8 +193,8 @@ export function buildNamedGraves(ctx, graves) {
 // Field of anonymous graves in several styles, ~60% of them with 1–7 candles.
 export function buildGraveField(ctx) {
   const { scene, R, hgt, px, dummy, col, mats, T } = ctx;
-  const obstacles = [[-13, -12, 3.6], [10, -16, 3.6], [-12.5, -26, 3.8], [3, -36, 7.5]];
-  const free = (x, z) => !(Math.abs(x - px(z)) < (z > -43 ? 7.6 : 1.6) || (x > -2.6 && x < 5.8 && z > -6 && z < 3.6) || z > 8.2 || obstacles.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) < r));
+  const obstacles = [...ctx.MAUSOLEUMS.map(([x, z, , s]) => [x, z, 3.2 * s]), [3, -36, 7.5]];
+  const free = (x, z) => !(Math.abs(x - px(z)) < (z > -45 ? 12.4 : 1.6) || (x > -2.6 && x < 5.8 && z > -6 && z < 3.6) || z > 8.2 || obstacles.some(([ox, oz, r]) => Math.hypot(x - ox, z - oz) < r));
   const placed = [], graves = [];
 
   function scatter(geo, n, smin, smax, tilt, type, front) {
@@ -202,6 +207,7 @@ export function buildGraveField(ctx) {
       dummy.position.set(x, hgt(x, z) - 0.06, z); dummy.rotation.set((R() - 0.5) * tilt * 0.5, (R() - 0.5) * 0.5, (R() - 0.5) * tilt);
       const s = smin + R() * (smax - smin); dummy.scale.set(s, s, s); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix);
       graves.push({ x, z, ry: dummy.rotation.y, s, type, front });
+      ctx.fx.collide(x, z, (type === 'slab' ? 0.55 : 0.38) * s);
       col.setHSL(0.1, 0.04, 0.5 + R() * 0.4); m.setColorAt(i, col); i++;
     }
     m.count = i; m.castShadow = m.receiveShadow = true; scene.add(m);
@@ -244,25 +250,17 @@ export function buildGraveField(ctx) {
   pts.forEach(([x, y, z, h], i) => {
     dummy.position.set(x, y, z); dummy.rotation.set(0, 0, 0); dummy.scale.set(1, h, 1); dummy.updateMatrix(); bodies.setMatrixAt(i, dummy.matrix);
     dummy.position.set(x, y + h + 0.028, z); dummy.scale.set(0.012, 0.03, 0.012); dummy.updateMatrix(); flames.setMatrixAt(i, dummy.matrix);
-    ctx.glow(new THREE.Vector3(x, y + h + 0.03, z), 0xff7a1a, 0.55, 0.85);
+    ctx.glow(new THREE.Vector3(x, y + h + 0.03, z), 0xff7a1a, 0.5, 0.85);
   });
   bodies.castShadow = bodies.receiveShadow = true; scene.add(bodies, flames);
 
-  const decal = (op) => new THREE.MeshBasicMaterial({ map: T.glowTex, color: 0xff6a18, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
   clusters.forEach((c) => {
-    const sz = 0.9 + 0.25 * c.n;
-    const d = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), decal(Math.min(0.8, 0.3 + 0.07 * c.n)));
-    d.rotation.x = -Math.PI / 2; d.position.set(c.x, c.y + 0.03, c.z); scene.add(d);
+    ctx.fx.decal(new THREE.Vector3(c.x, c.y + 0.03, c.z), 0.9 + 0.25 * c.n, Math.min(0.8, 0.3 + 0.07 * c.n));
     if (c.g.type !== 'slab') {
-      const s = 0.9 * c.g.s + 0.1 * c.n, off = c.g.front * c.g.s + 0.012;
-      const v = new THREE.Mesh(new THREE.PlaneGeometry(s, s), decal(Math.min(0.55, 0.2 + 0.05 * c.n)));
-      v.position.set(c.g.x + Math.sin(c.g.ry) * off, hgt(c.g.x, c.g.z) + 0.25 * c.g.s, c.g.z + Math.cos(c.g.ry) * off); v.rotation.y = c.g.ry; scene.add(v);
+      const off = c.g.front * c.g.s + 0.012;
+      ctx.fx.decal(new THREE.Vector3(c.g.x + Math.sin(c.g.ry) * off, hgt(c.g.x, c.g.z) + 0.25 * c.g.s, c.g.z + Math.cos(c.g.ry) * off), 0.9 * c.g.s + 0.1 * c.n, Math.min(0.55, 0.2 + 0.05 * c.n), true, c.g.ry);
     }
-  });
-  const nLights = ctx.quality === 'low' ? 4 : 10;
-  clusters.slice().sort((a, b) => Math.hypot(a.x - 2, a.z + 5) - Math.hypot(b.x - 2, b.z + 5)).slice(0, nLights).forEach((c) => {
-    const L = new THREE.PointLight(0xff8a35, 0.25 + 0.07 * c.n, 3.4, 2); L.position.set(c.x, c.y + 0.3, c.z); scene.add(L);
-    ctx.flickers.push({ light: L, base: L.intensity, phase: R() * 10 });
+    ctx.fx.emitter(new THREE.Vector3(c.x, c.y + 0.3, c.z), 0xff8a35, 0.22 + 0.06 * c.n, 3.4);
   });
   return { count: graves.length, candles: pts.length };
 }

@@ -19,22 +19,27 @@ Open the URL Vite prints (usually http://localhost:5173). Without `graves.json` 
 
 ### Controls
 
+You walk through the cemetery in first person.
+
 | Desktop | Phone | Action |
 |---|---|---|
-| ← → | ◀ ▶ | walk to the previous / next grave |
-| ↑ ↓ | ▲ ▼ | move closer / step back |
-| `/` | ⌕ | search a token by symbol, name or address |
-| I or click a grave | ⓘ or tap a grave | open the grave's details |
-| M | Sound button | night ambience on/off (crickets, wind, distant wolves) |
-| drag / scroll | drag / pinch | look around freely |
+| W A S D / arrow keys | left joystick | walk (Shift to run) |
+| mouse | drag on screen | look around (click to capture the mouse, Esc to free it) |
+| E | Read | read the grave you're facing (you lean in, the details open) |
+| N / B | ▶ / ◀ | walk to the next / previous grave (famous graves first) |
+| / | ⌕ | search a token; you walk straight to its grave |
+| M | Sound | sound on/off |
 
-- `?q=low` forces low quality (fewer grass blades, no puddle reflections), which is the default on phones.
-- `?shot=gate|grave|close|chapel|field` opens on a specific camera shot.
+### Sound
+
+The night soundscape (crickets, tree-cricket trills, owl, wolves, distant church bell, wind gusts, footsteps on gravel and grass) is synthesized with the Web Audio API. Real recordings sound better: drop files into `public/sfx/` (see `public/sfx/README.md`) and they replace the synthesized layers automatically.
 
 ## How it's built
 
 - **Three.js** (pinned to 0.128) with Vite, no image assets: stone, cobblestones, bricks, sky, bark and ground are all generated procedurally at startup.
-- **Wet cobblestones** with real-time reflective puddles (`Reflector`).
+- **First-person walking** with collisions, head-bob, footsteps and a carried lantern.
+- **Wet cobblestones** with environment reflections.
+- **Performance:** all candle glows are one draw call, light pools are instanced, only the 8 lights nearest you are real lights, shadows render once, and resolution adapts to keep the frame rate up.
 - **~1,200 graves** in six styles, ~1,800 candles in clusters of 1 to 7, using GPU instancing.
 - **Post-processing:** HDR render, bloom, ACES tone mapping, teal/orange grade, vignette and film grain.
 - Up to ~140 real graves in four rows along the path; famous tokens nearest the gate, the biggest gets the hero grave; famous and bigger tokens get more candles.
@@ -43,8 +48,9 @@ Open the URL Vite prints (usually http://localhost:5173). Without `graves.json` 
 
 ```
 src/
-  main.js            entry: renderer, walking, search, panel, picking, loop
-  audio.js           procedural crickets, wind and wolf howls
+  main.js            entry: loading, start screen, search, panel, input, loop
+  player.js          first-person walker: movement, collisions, auto-walk, reading
+  audio.js           night soundscape (synthesized, or real files from public/sfx)
   post.js            bloom + film grade
   style.css
   world/
@@ -52,6 +58,7 @@ src/
     textures.js      procedural textures and sky
     world.js         terrain, path, puddles, rose, candles, gate, chapel, trees, mist
     graves.js        named graves (from data) + the grave field with candle clusters
+    fx.js            batched glows/decals, pooled lights, colliders
     format.js        date / money / lifespan formatting
 scripts/fetch-graves.mjs         CoinGecko data pipeline
 scripts/watchlist.json           famous tokens and copycat keywords to check

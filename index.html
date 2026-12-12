@@ -2,8 +2,9 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <title>Token Cemetery</title>
+    <meta name="description" content="Walk a 3D cemetery of dead Solana memecoins. Every tombstone is built from real CoinGecko data." />
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -16,42 +17,51 @@
       <div id="loader-status">Digging graves…</div>
     </div>
 
+    <div id="start" class="hidden">
+      <div class="start-card">
+        <div class="loader-title">TOKEN CEMETERY</div>
+        <div class="loader-sub">where Solana memecoins go to rest</div>
+        <p id="start-count" class="start-count"></p>
+        <button id="enter">Enter the cemetery</button>
+        <div class="controls desk-only">
+          <div><kbd>W A S D</kbd> / <kbd>arrows</kbd> walk · <kbd>Shift</kbd> run · <kbd>mouse</kbd> look</div>
+          <div><kbd>E</kbd> read the grave you're facing · <kbd>N</kbd> / <kbd>B</kbd> walk to next / previous grave</div>
+          <div><kbd>/</kbd> search a token · <kbd>M</kbd> sound · <kbd>Esc</kbd> free the mouse</div>
+        </div>
+        <div class="controls touch-only">
+          <div>Left stick to walk · drag to look around</div>
+          <div><b>Read</b> the grave you're facing · ◀ ▶ walk to previous / next grave</div>
+        </div>
+        <div class="start-foot">Headphones recommended · Data: CoinGecko</div>
+      </div>
+    </div>
+
     <div id="hud" class="hidden">
       <div class="brand">
         <span class="brand-title">Token Cemetery</span>
         <span class="brand-sub">Where Solana tokens go to rest</span>
       </div>
-
       <div class="search">
         <input id="search" type="search" placeholder="Search a dead token…  ( / )" autocomplete="off" spellcheck="false" />
         <ul id="results" class="hidden"></ul>
       </div>
-
-      <div class="shots">
-        <button data-shot="gate">Gate</button>
-        <button data-shot="field">Field</button>
-        <button data-shot="chapel">Chapel</button>
-        <button id="sound" title="Sound (M)">Sound off</button>
+      <div class="top-right">
+        <button id="sound" title="Sound (M)">Sound on</button>
       </div>
-
-      <div id="walker">
-        <span id="walker-count"></span>
-        <span id="walker-name"></span>
-      </div>
-      <div class="hint">← → walk between graves · ↑ ↓ closer / step back · / search · M sound</div>
+      <div id="crosshair"></div>
+      <div id="prompt" class="hidden"></div>
+      <div id="near" class="hidden"></div>
+      <div class="hint desk-only">WASD walk · mouse look · E read · N/B next/prev grave · / search · M sound</div>
       <div class="attribution">Data: <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko</a> · <span id="data-label">sample data</span></div>
     </div>
 
-    <div id="pad" class="hidden">
-      <button data-k="up" aria-label="Closer">▲</button>
-      <div class="pad-row">
-        <button data-k="left" aria-label="Previous grave">◀</button>
-        <button data-k="info" aria-label="Grave info">ⓘ</button>
-        <button data-k="right" aria-label="Next grave">▶</button>
-      </div>
-      <button data-k="down" aria-label="Step back">▼</button>
+    <div id="joy" class="hidden"><div id="joy-knob"></div></div>
+    <div id="mbtns" class="hidden">
+      <button id="m-search" aria-label="Search">⌕</button>
+      <button id="m-prev" aria-label="Previous grave">◀</button>
+      <button id="m-read" aria-label="Read grave" disabled>Read</button>
+      <button id="m-next" aria-label="Next grave">▶</button>
     </div>
-    <button id="pad-search" class="hidden" aria-label="Search">⌕</button>
 
     <aside id="panel" class="hidden">
       <button id="panel-close" aria-label="Close">×</button>
@@ -70,7 +80,6 @@
         <dt>Down from peak</dt><dd id="p-down"></dd>
         <dt>Lifespan</dt><dd id="p-life"></dd>
         <dt>Liquidity left</dt><dd id="p-liq"></dd>
-        <dt>Launched on</dt><dd id="p-dex"></dd>
         <dt>Status</dt><dd id="p-status"></dd>
         <dt>Type</dt><dd id="p-cat"></dd>
         <dt>Cause of death</dt><dd id="p-cause" class="cause"></dd>
@@ -81,10 +90,8 @@
         <a id="p-link" target="_blank" rel="noopener">View chart</a>
         <button id="p-flower" disabled>Lay a flower (soon)</button>
       </div>
-      <div class="panel-foot">Data: CoinGecko</div>
+      <div class="panel-foot">Data: CoinGecko · press E or move to step back</div>
     </aside>
-
-    <div id="toast" class="hidden"></div>
 
     <script type="module" src="/src/main.js"></script>
   </body>

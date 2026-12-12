@@ -1,12 +1,11 @@
 // Builds the cemetery: sky, lights, terrain, wet cobblestones with reflective
 // puddles, the hero grave dressing, grass, gate, lanterns, chapel, trees and mist.
 import * as THREE from 'three';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export function makeMaterials(T) {
   const stone = new THREE.MeshStandardMaterial({ color: 0x8e8c88, roughness: 0.9, map: T.stoneMap('#9c9a94'), normalMap: T.stoneNormal, normalScale: new THREE.Vector2(1.4, 1.4), envMapIntensity: 0.5 });
-  const darkStone = new THREE.MeshStandardMaterial({ color: 0x9a9a9e, roughness: 0.92, map: T.stoneMap('#76767a'), normalMap: T.stoneNormal, normalScale: new THREE.Vector2(1.2, 1.2), envMapIntensity: 0.45 });
+  const darkStone = new THREE.MeshStandardMaterial({ color: 0x9a9a9e, roughness: 0.92, map: T.stoneMap('#76767a'), normalMap: T.stoneNormal, normalScale: new THREE.Vector2(0.55, 0.55), envMapIntensity: 0.45 });
   T.brick.map.repeat.set(1, 4); T.brick.normal.repeat.set(1, 4);
   return {
     stone, darkStone,
@@ -76,24 +75,6 @@ export function buildWorld(ctx) {
   const linkG = new THREE.PlaneGeometry(1.4, 1.2); linkG.rotateX(-Math.PI / 2);
   const link = new THREE.Mesh(linkG, mats.cobble); link.position.set(-1.9, PADY - 0.01, 1.4); link.receiveShadow = true; scene.add(link);
 
-  // ---- puddles with real reflections ----
-  const puddleShader = {
-    uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: null }, seedv: { value: 0 } },
-    vertexShader: 'uniform mat4 textureMatrix;varying vec4 vUv;varying vec2 vU2;void main(){vUv=textureMatrix*vec4(position,1.0);vU2=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-    fragmentShader: 'uniform vec3 color;uniform sampler2D tDiffuse;uniform float seedv;varying vec4 vUv;varying vec2 vU2;void main(){vec2 p=vU2-0.5;float a=atan(p.y,p.x);float r=length(p)*2.0;float edge=0.72+0.12*sin(a*3.0+seedv)+0.07*sin(a*7.0+seedv*2.0)+0.04*sin(a*13.0+seedv*3.0);float al=1.0-smoothstep(edge-0.18,edge,r);vec4 b=texture2DProj(tDiffuse,vUv);gl_FragColor=vec4(b.rgb*color,al*0.88);}',
-  };
-  const puddle = (x, z, w, d, ry) => {
-    const res = ctx.quality === 'low' ? 256 : 512;
-    const m = new Reflector(new THREE.PlaneGeometry(w, d), { textureWidth: res, textureHeight: res, color: 0x7a7f8a, clipBias: 0.003, shader: puddleShader });
-    m.material.transparent = true; m.material.uniforms.seedv.value = R() * 10;
-    m.rotation.x = -Math.PI / 2; m.rotation.z = ry; m.position.set(x, (onPad(x, z) ? PADY : hgt(x, z) + 0.02) + 0.006, z); m.renderOrder = 2;
-    scene.add(m);
-  };
-  if (ctx.quality !== 'low') {
-    puddle(px(11.5) + 0.2, 11.5, 1.4, 1.0, 0.3); puddle(px(8.2) - 0.3, 8.2, 1.1, 0.8, -0.4);
-    puddle(0.05, 1.0, 1.3, 0.75, 0.1); puddle(-0.75, 1.65, 0.7, 0.5, -0.3);
-  }
-
   // ---- hero dressing: rose, petals, candles ----
   buildRose(ctx); buildCandles(ctx);
 
@@ -108,14 +89,14 @@ export function buildWorld(ctx) {
     sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nfloat hgtW=position.y/0.34;vec4 wp=instanceMatrix*vec4(0.0,0.0,0.0,1.0);transformed.x+=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*0.04*hgtW*hgtW;transformed.z+=cos(uTime*1.1+wp.z*0.6)*0.03*hgtW*hgtW;');
   };
-  const NG = ctx.quality === 'low' ? 60000 : 170000;
+  const NG = ctx.quality === 'low' ? 50000 : 140000;
   const gm = new THREE.InstancedMesh(blade, grassMat, NG); let gi = 0;
   for (let t = 0; t < NG * 3 && gi < NG; t++) {
     let x, z; if (t % 3 < 2) { x = (R() - 0.5) * 16; z = 13 - R() * 22; } else { x = (R() - 0.5) * 44; z = 8.6 - R() * 36; }
     if (Math.abs(x - px(z)) < PW + 0.02 || onPad(x, z) || (Math.abs(x) < 1.7 && z > 0 && z < 3.6)) continue;
     if (x > -2.6 && x < -1.0 && z > 0.4 && z < 1.6) continue;
     if (Math.abs(x) < 0.95 && z > -0.35 && z < 0.3) continue;
-    const mown = z > -43 && Math.abs(x - px(z)) < 7.4; // tended strip along the path where the named graves stand
+    const mown = z > -45 && Math.abs(x - px(z)) < 12.6; // tended strip along the path where the named graves stand
     if (mown && R() < 0.45) continue;
     const s = mown ? 0.25 + R() * 0.35 : R() < 0.18 ? 1.7 + R() * 0.9 : 0.6 + R() * 0.9;
     dummy.position.set(x, hgt(x, z) - 0.01, z); dummy.rotation.set((R() - 0.5) * 0.5, R() * 6.28, (R() - 0.5) * 0.5); dummy.scale.set(1, s, 1);
@@ -143,9 +124,9 @@ export function buildWorld(ctx) {
 
   // ---- mist + bats ----
   const mists = [];
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < (ctx.quality === 'low' ? 60 : 120); i++) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.mist, color: 0x8a98bc, transparent: true, opacity: 0.025 + R() * 0.06, depthWrite: false }));
-    const sc = 4 + R() * 10; s.scale.set(sc, sc * 0.28, 1);
+    const sc = 6 + R() * 12; s.scale.set(sc, sc * 0.26, 1);
     let x = (R() - 0.5) * 50; const z = 12 - R() * 55; if (Math.hypot(x, z - 1) < 2.5) x += 4;
     s.position.set(x, 0.1 + R() * 0.8, z); s.userData.v = 0.05 + R() * 0.12; scene.add(s); mists.push(s);
   }
@@ -160,6 +141,19 @@ export function buildWorld(ctx) {
     b.position.copy(moon.position).add(new THREE.Vector3(Math.cos(a) * b.userData.r, Math.sin(a * 2) * 3, 8 + Math.sin(a) * b.userData.r * 0.5));
     b.scale.y = b.userData.s * 0.5 * (0.4 + 0.6 * Math.abs(Math.sin(t * 9 + i)));
   }));
+
+  // ---- fireflies ----
+  {
+    const n = ctx.quality === 'low' ? 80 : 220, P = [], seeds = [];
+    for (let i = 0; i < n; i++) { const z = 12 - R() * 54, x = px(z) + (R() - 0.5) * 30; P.push(x, hgt(x, z) + 0.3 + R() * 1.6, z); seeds.push(R() * 100); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('seed', new THREE.Float32BufferAttribute(seeds, 1));
+    const fu = { uTime: { value: 0 }, map: { value: T.glowTex }, uScale: ctx.fxScale };
+    const ff = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: fu, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'attribute float seed; uniform float uTime; uniform float uScale; varying float vA; void main(){ vec3 p = position + vec3(sin(uTime*0.3+seed)*0.8, sin(uTime*0.5+seed*1.7)*0.35, cos(uTime*0.27+seed*0.6)*0.8); vec4 mv = modelViewMatrix*vec4(p,1.0); gl_Position = projectionMatrix*mv; vA = pow(max(0.0, sin(uTime*1.3+seed*3.1)), 3.0); gl_PointSize = 0.09*uScale/max(0.1,-mv.z); }',
+      fragmentShader: 'uniform sampler2D map; varying float vA; void main(){ float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(0.75,1.0,0.35, a*vA); }' }));
+    ff.frustumCulled = false; scene.add(ff);
+    updaters.push((t) => { fu.uTime.value = t; });
+  }
 
   scene.traverse((o) => { if (o.isInstancedMesh) o.frustumCulled = false; });
   return { updaters, moon };
@@ -209,6 +203,7 @@ function buildRose(ctx) {
 
 function buildCandles(ctx) {
   const { scene, R, mats, hgt, onPad, PADY, glow } = ctx;
+  ctx.fx.collide(0, 0, 1.15);
   const candle = (x, z, h, rad, light) => {
     const y0 = onPad(x, z) ? PADY : hgt(x, z);
     const pool = new THREE.Mesh(new THREE.CylinderGeometry(rad * 1.9, rad * 2.1, 0.01, 28), mats.wax); pool.position.set(x, y0 + 0.005, z); pool.scale.set(1, 1, 0.8); scene.add(pool);
@@ -225,7 +220,7 @@ function buildCandles(ctx) {
     const f2 = new THREE.Mesh(new THREE.SphereGeometry(0.022, 16, 12), new THREE.MeshBasicMaterial({ color: 0xffa53a, transparent: true, opacity: 0.6, depthWrite: false, fog: false })); f2.scale.set(1, 2.5, 1); f2.position.copy(fp).add(new THREE.Vector3(0, 0.004, 0)); scene.add(f2);
     glow(fp, 0xffa040, 0.16, 0.55); glow(fp, 0xff7a20, 0.7, 0.07);
     const entry = { flame: f, flame2: f2, phase: R() * 10 };
-    if (light) { const L = new THREE.PointLight(0xff9040, 0.22, 3.0, 2); L.position.copy(fp); scene.add(L); entry.light = L; entry.base = 0.22; }
+    if (light) ctx.fx.emitter(fp, 0xff9040, 0.3, 3.0);
     ctx.flickers.push(entry);
   };
   candle(-0.48, 0.42, 0.3, 0.055, true); candle(-0.66, 0.5, 0.22, 0.05, true); candle(-0.56, 0.68, 0.13, 0.05, false);
@@ -244,9 +239,10 @@ function buildBuildings(ctx) {
     add(new THREE.BoxGeometry(0.06, 0.5, 0.06), 0, 3.9, -0.2); add(new THREE.BoxGeometry(0.3, 0.06, 0.06), 0, 4.0, -0.2);
     g.position.set(x, hgt(x, z), z); g.rotation.y = ry; g.scale.setScalar(s); scene.add(g); g.updateMatrixWorld();
     [[-0.7, 0.6, 1.3], [0.7, 0.6, 1.3]].forEach(([a, b, c]) => glow(new THREE.Vector3(a, b, c).applyMatrix4(g.matrixWorld), 0xff7a1a, 0.5, 0.8));
-    const L = new THREE.PointLight(0xff8a35, 0.8, 4, 2); L.position.copy(new THREE.Vector3(0, 0.8, 1.6).applyMatrix4(g.matrixWorld)); scene.add(L);
+    ctx.fx.emitter(new THREE.Vector3(0, 0.8, 1.6).applyMatrix4(g.matrixWorld), 0xff8a35, 0.8, 4);
+    ctx.fx.collide(x, z, 2.2 * s);
   };
-  mausoleum(-13, -12, 0.45, 1.0); mausoleum(10, -16, -0.5, 1.1); mausoleum(-12.5, -26, 0.2, 1.25);
+  ctx.MAUSOLEUMS.forEach(([x, z, ry, s]) => mausoleum(x, z, ry, s));
 
   const ch = new THREE.Group();
   const add = (geo, a, b, c, mat) => { const m = new THREE.Mesh(geo, mat || mats.darkStone); m.position.set(a, b, c); m.castShadow = m.receiveShadow = true; ch.add(m); return m; };
@@ -263,7 +259,8 @@ function buildBuildings(ctx) {
   { const w = new THREE.Mesh(gothic(0.9, 2.0), mats.window); w.position.set(0, 3.6, 6.21); ch.add(w); const d = new THREE.Mesh(gothic(1.2, 2.4), mats.window); d.position.set(0, 0, 6.21); ch.add(d); }
   ch.position.set(3, hgt(3, -36), -36); ch.rotation.y = -0.25; scene.add(ch); ch.updateMatrixWorld();
   [[0, 1.2, 6.4, 2.6], [0, 4.6, 6.4, 2.0], [2.7, 2.2, 1.8, 1.4], [2.7, 2.2, -0.6, 1.4], [2.7, 2.2, 3, 1.4]].forEach(([a, b, c, s]) => glow(new THREE.Vector3(a, b, c).applyMatrix4(ch.matrixWorld), 0xff8a30, s, 0.55));
-  const L = new THREE.PointLight(0xffa040, 3, 16, 2); L.position.copy(new THREE.Vector3(0, 1.5, 8).applyMatrix4(ch.matrixWorld)); scene.add(L);
+  ctx.fx.emitter(new THREE.Vector3(0, 1.5, 8).applyMatrix4(ch.matrixWorld), 0xffa040, 3, 16, false);
+  for (let k = -4.5; k <= 6; k += 1.5) { const v = new THREE.Vector3(0, 0, k).applyMatrix4(ch.matrixWorld); ctx.fx.collide(v.x, v.z, 2.7); }
 }
 
 function lanternHead(ctx, v, s = 1) {
@@ -276,7 +273,7 @@ function lanternHead(ctx, v, s = 1) {
   grp.position.copy(v); grp.scale.setScalar(s); scene.add(grp);
   const c = v.clone().add(new THREE.Vector3(0, 0.17 * s, 0));
   glow(c, 0xffb060, 0.7 * s, 0.9); glow(c, 0xff8a30, 3.2 * s, 0.22);
-  const L = new THREE.PointLight(0xffa050, 2.4, 10, 2); L.position.copy(c); scene.add(L);
+  ctx.fx.emitter(c, 0xffa050, 2.2, 9, false);
 }
 
 function buildLanterns(ctx) {
@@ -287,6 +284,7 @@ function buildLanterns(ctx) {
     g(new THREE.CylinderGeometry(0.1, 0.14, 0.35, 8), 0.17); g(new THREE.CylinderGeometry(0.035, 0.055, 2.4, 10), 1.5);
     g(new THREE.TorusGeometry(0.06, 0.015, 6, 12), 0.6); g(new THREE.CylinderGeometry(0.06, 0.04, 0.12, 8), 2.7);
     lanternHead(ctx, new THREE.Vector3(x, y + 2.75, z), 1.1);
+    ctx.fx.collide(x, z, 0.18);
   };
   [[6, 1], [-1, -1], [-9, 1], [-17, -1], [-26, 1], [-33, -1], [-40, 1]].forEach(([z, sd]) => post(px(z) + sd * (ctx.PATH_HALF_WIDTH + 0.35), z));
 }
@@ -306,7 +304,7 @@ function buildGate(ctx) {
   [-1, 1].forEach((sd) => {
     const x = gx + sd * 1.75;
     const box = (w, h, d, y, mat, z = fz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; scene.add(m); return m; };
-    box(0.62, 3.0, 0.62, 1.5, mats.brick); box(0.74, 0.3, 0.74, 0.15, mats.stone); box(0.8, 0.14, 0.8, 3.07, mats.stone); box(0.66, 0.1, 0.66, 3.19, mats.stone);
+    box(0.62, 3.0, 0.62, 1.5, mats.brick); ctx.fx.collide(x, fz, 0.45); box(0.74, 0.3, 0.74, 0.15, mats.stone); box(0.8, 0.14, 0.8, 3.07, mats.stone); box(0.66, 0.1, 0.66, 3.19, mats.stone);
     const bl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 32, 24), mats.stone); bl.position.set(x, 3.48, fz); bl.castShadow = true; scene.add(bl);
     box(0.04, 0.04, 0.35, 2.35, mats.iron, fz + 0.45);
     lanternHead(ctx, new THREE.Vector3(x, 2.05, fz + 0.6), 0.9);
@@ -351,6 +349,8 @@ function buildTrees(ctx) {
         for (let i = 0; i < nc; i++) { const ax = new THREE.Vector3(R() - 0.5, 0, R() - 0.5).normalize(); const nd = d.clone().applyAxisAngle(ax, 0.35 + R() * 0.75); nd.y = Math.max(nd.y, -0.2); nd.normalize(); grow(p, nd, len * (0.6 + R() * 0.16), r * 0.6, dep - 1); }
       }
     };
+    if (ctx.reserved(x, z, 1.6)) return;
+    ctx.fx.collide(x, z, rad * 1.8);
     const base = new THREE.Vector3(x, hgt(x, z) - 0.15, z);
     for (let i = 0; i < 5; i++) { const a = i * 1.26 + R(); seg(new THREE.Vector3(x + Math.cos(a) * rad * 4, hgt(x, z) - 0.1, z + Math.sin(a) * rad * 4), base.clone().add(new THREE.Vector3(0, 0.5, 0)), rad * 0.3, rad * 0.85); }
     grow(base, new THREE.Vector3((R() - 0.5) * 0.3, 1, (R() - 0.5) * 0.3).normalize(), len, rad, depth);
