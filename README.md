@@ -12,10 +12,17 @@ Built for the CoinGecko x Superteam hackathon (market data track).
 npm install
 cp .env.example .env        # then put your CoinGecko API key in .env
 npm run fetch-data          # finds dead Solana tokens -> public/data/graves.json
-npm run dev
+npm run serve               # builds the site and starts the server on http://localhost:3000
 ```
 
-Open the URL Vite prints (usually http://localhost:5173). Without `graves.json` the app falls back to sample data.
+`npm run serve` runs the full app: the 3D cemetery plus the small server behind "My dead coins" and the Solana Blinks. For quick visual work, `npm run dev` (Vite, http://localhost:5173) also works; run `npm start` in a second terminal if you want the API there too. Without `graves.json` the app falls back to sample data.
+
+### Features
+
+- **Walk the cemetery** in first person: every tombstone is a dead Solana token, built from CoinGecko data.
+- **▶ Tour** (or `T`): a cinematic flight past the biggest graves, the Keeper of the Ledger and into the Chapel of Survivors. Any key or tap ends it.
+- **My dead coins:** paste any Solana wallet (or connect yours). Every token it still holds is checked against CoinGecko, and the dead ones are buried in **your own fenced plot**, with what the bag was worth at its peak and today. Share it as `/plot/<wallet>`.
+- **Lay a flower (1¢ on Solana)** on any grave, from the site or from a **Blink**: every grave has a share link `/grave/<token>` that unfurls as a Solana Action, so people can lay a flower straight from X or dial.to.
 
 ### Controls
 
@@ -105,9 +112,27 @@ Every flower in the cemetery is a real Solana transaction.
   1. `SystemProgram.transfer` of 1¢ worth of SOL to the cemetery wallet `5j2xeNLVZUP9MkoPjcrjEmpVvkGjy1id3xKUw65gFsYA`. The SOL/USD price comes from CoinGecko at the moment you click.
   2. An SPL Memo instruction `tokencemetery:flower:<token mint>` naming the grave.
 - **Flowers are read back from the chain:** on load, the site calls `getSignaturesForAddress` on the cemetery wallet, parses the memos and counts flowers per grave. Each grave gets that many 3D flowers at its base, and the panel shows the count with a Solscan link for your own flower.
-- No backend and no database: Solana is the guestbook.
+- No database: Solana is the guestbook.
 
-Optional: set `VITE_SOLANA_RPC_URL` (see `.env.example`) to use your own RPC. Without it, free public RPCs are used.
+- **Solana Actions / Blinks:** `GET /actions.json` maps `/grave/*` to `/api/actions/flower/*`. `GET /api/actions/flower/<token>` returns the grave's title, picture and a "Lay a flower · 1¢" button; `POST` with the visitor's `account` returns the same transfer + memo transaction, unsigned, for their wallet to sign. Paste a grave link into [dial.to](https://dial.to) or (once the domain is registered with the Dialect registry) X.
+- **Reading wallets:** "My dead coins" calls `getTokenAccountsByOwner` (SPL Token and Token-2022) to list every token a wallet holds.
+
+Optional: set `VITE_SOLANA_RPC_URL` (browser) and `SOLANA_RPC_URL` (server) to your own RPC. Without them, free public RPCs are used.
+
+## How "My dead coins" works
+
+`server/index.mjs` handles `GET /api/wallet/<address>/dead`. The CoinGecko key is only in the server's environment and never reaches the browser.
+
+1. Solana RPC `getTokenAccountsByOwner` lists the wallet's tokens (NFTs and empty accounts skipped).
+2. CoinGecko `/onchain/networks/solana/tokens/multi/{addresses}` (30 per call): price, FDV, liquidity, 24h volume, and the CoinGecko listing if there is one.
+3. Anything still trading $10k+ a day is alive. For the rest: listed coins get `/coins/markets` (ATH and % from ATH) and `/coins/{id}/market_chart?days=max`; unlisted tokens get onchain `/tokens/{address}/ohlcv/day` with `include_inactive_source=true`.
+4. Same rule as the cemetery: **95%+ below peak and under $10k volume**, plus a $50k peak so airdrop spam is ignored. Each dead coin gets a full tombstone (dates, peak, cause of death, heartbeat line) and a brass plaque: *your bag at its peak → today*.
+
+Results are cached for 10 minutes per wallet and scans are rate-limited.
+
+## Deploy (Render)
+
+Create a **Web Service** (not a static site): build command `npm install && npm run build`, start command `npm start`, environment variables `NODE_VERSION=20`, `COINGECKO_API_KEY` (your key, set in the Render dashboard only) and optionally `SOLANA_RPC_URL`.
 
 ## Screenshots
 

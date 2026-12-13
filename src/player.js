@@ -17,10 +17,13 @@ export function createPlayer(ctx, camera, dom) {
 
   // ---- collision grid ----
   const cell = 2, grid = new Map();
-  ctx.fx.colliders.forEach((c) => {
+  const cellsOf = (c, fn) => {
     const x0 = Math.floor((c.x - c.r) / cell), x1 = Math.floor((c.x + c.r) / cell), z0 = Math.floor((c.z - c.r) / cell), z1 = Math.floor((c.z + c.r) / cell);
-    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = i + ',' + j; if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); }
-  });
+    for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) fn(i + ',' + j);
+  };
+  const addCollider = (c) => cellsOf(c, (k) => { if (!grid.has(k)) grid.set(k, []); grid.get(k).push(c); });
+  const removeCollider = (c) => cellsOf(c, (k) => { const l = grid.get(k); if (l) { const i = l.indexOf(c); if (i >= 0) l.splice(i, 1); } });
+  ctx.fx.colliders.forEach(addCollider);
   const gateX = px(9);
   function resolve(nx, nz, ox, oz) {
     // fence along z = 9 except the gate
@@ -78,8 +81,18 @@ export function createPlayer(ctx, camera, dom) {
     const stand = entry.pos.clone().addScaledVector(entry.dir, entry.hero ? 2.2 : 1.55);
     const pts = [];
     const onPath = (z) => new THREE.Vector3(px(z), 0, z);
-    if (Math.abs(pos.x - px(pos.z)) > 1.2) pts.push(onPath(pos.z));
-    if (Math.abs(stand.z - pos.z) > 1) pts.push(onPath(stand.z));
+    if (entry.via) { // graves in the personal plot: path -> lane -> gate -> aisle -> grave
+      const inside = entry.area && entry.area(pos.x, pos.z);
+      if (!inside) {
+        if (Math.abs(pos.x - px(pos.z)) > 1.2 && pos.x < entry.via[0].x) pts.push(onPath(pos.z));
+        if (pos.x < entry.via[0].x) pts.push(onPath(entry.via[0].z));
+        entry.via.forEach((v) => pts.push(v.clone()));
+      } else pts.push(new THREE.Vector3(pos.x, 0, entry.via[entry.via.length - 1].z));
+      pts.push(new THREE.Vector3(stand.x, 0, entry.via[entry.via.length - 1].z));
+    } else {
+      if (Math.abs(pos.x - px(pos.z)) > 1.2) pts.push(onPath(pos.z));
+      if (Math.abs(stand.z - pos.z) > 1) pts.push(onPath(stand.z));
+    }
     pts.push(stand);
     const face = Math.atan2(entry.dir.x, entry.dir.z);
     let total = 0, prev = pos.clone(); pts.forEach((q) => { total += prev.distanceTo(q); prev = q; });
@@ -94,6 +107,7 @@ export function createPlayer(ctx, camera, dom) {
 
   const tmp = new THREE.Vector3(), qTarget = new THREE.Quaternion(), mtx = new THREE.Matrix4();
   function update(dt, t) {
+    if (mode === 'cinema') return; // camera is driven by the tour
     let speed = 0;
     if (mode === 'walk') {
       const f = (keys.has('f') ? 1 : 0) - (keys.has('b') ? 1 : 0) - joy.y;
@@ -155,5 +169,15 @@ export function createPlayer(ctx, camera, dom) {
     get yaw() { return yaw; },
     teleport(x, z, y) { pos.set(x, 0, z); if (y != null) yaw = y; eyeS = null; leaveSpecial(); },
     addLook(dx, dy, s) { look(dx, dy, s, 14); },
+    addColliders(list) { list.forEach(addCollider); },
+    removeColliders(list) { list.forEach(removeCollider); },
+    setCinema(on) {
+      if (on) { if (mode !== 'walk') leaveSpecial(); mode = 'cinema'; vel.set(0, 0); return; }
+      if (mode !== 'cinema') return;
+      const d = new THREE.Vector3(); camera.getWorldDirection(d);
+      const [nx, nz] = resolve(camera.position.x, camera.position.z, camera.position.x, camera.position.z);
+      pos.set(nx, 0, nz); yaw = yawT = Math.atan2(-d.x, -d.z); pitch = pitchT = Math.max(-0.6, Math.min(0.6, Math.asin(d.y)));
+      eyeS = null; camera.rotation.set(0, 0, 0); mode = 'walk';
+    },
   };
 }

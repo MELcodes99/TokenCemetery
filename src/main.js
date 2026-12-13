@@ -11,6 +11,8 @@ import { makeComposer } from './post.js';
 import { createAmbience } from './audio.js';
 import { createPlayer } from './player.js';
 import { makeFlowerBeds } from './world/flowers.js';
+import { makePlot, inPlot, inLane } from './world/plot.js';
+import { makeTour } from './tour.js';
 import { fmtUsd, fmtDates, fmtLifespan } from './world/format.js';
 
 const $ = (id) => document.getElementById(id);
@@ -63,7 +65,8 @@ async function main() {
   ctx.plots = namedPlots(ctx);
   ctx.inChapel = (x, z, m = 0) => inChapelArea(x, z, m);
   ctx.floorAt = (x, z) => chapelFloor(x, z, ctx.hgt);
-  ctx.reserved = (x, z, r) => inChapelArea(x, z, r + 0.5) || Math.abs(x - ctx.px(z)) < 1.6 + r || (Math.abs(x) < 2.2 + r && z > -1.5 && z < 4) || ctx.plots.some((p) => Math.hypot(p.x - x, p.z - z) < r + 0.9);
+  ctx.inPlot = inPlot; ctx.inLane = inLane;
+  ctx.reserved = (x, z, r) => inChapelArea(x, z, r + 0.5) || inPlot(x, z, r + 0.6) || inLane(x, z, r) || Math.abs(x - ctx.px(z)) < 1.6 + r || (Math.abs(x) < 2.2 + r && z > -1.5 && z < 4) || ctx.plots.some((p) => Math.hypot(p.x - x, p.z - z) < r + 0.9);
 
   await status('Lighting candles…');
   const world = buildWorld(ctx);
@@ -74,6 +77,7 @@ async function main() {
   const { pickables, nav } = buildNamedGraves(ctx, data.graves);
   await status('Lighting the chapel…');
   buildChapel(ctx, data.graves, data.survivors || []);
+  const plot = makePlot(ctx);
   const fxStats = ctx.fx.finalize();
   console.log(`[cemetery] ${nav.length} graves, ${fxStats.glows} glows, ${fxStats.emitters} light sources, quality=${quality}`);
 
@@ -118,7 +122,7 @@ async function main() {
 
   // ---------- flowers on Solana ----------
   const graveKey = (g) => g.address || g.coingeckoId || (g.symbol || '').replace(/[^A-Za-z0-9]/g, '');
-  const beds = makeFlowerBeds(ctx, nav);
+  const beds = makeFlowerBeds(ctx, nav, 20);
   let flowerCounts = {}, solMod = null, shown = null;
   const solPriceFallback = (data.survivors || []).find((s) => s.id === 'solana')?.priceUsd;
   const sol = () => (solMod ||= import('./solana.js'));
@@ -167,6 +171,69 @@ async function main() {
   // ---------- grave navigation ----------
   let cur = -1;
   const read = (e) => { cur = e.index; player.readGrave(e); showPanel(e.grave); shown = e.grave; $('p-tx').textContent = ''; renderCount(); if (!isTouch) document.exitPointerLock?.(); };
+  // ---------- your plot: dead coins in your own wallet ----------
+  const scanEl = $('scan'), scanIn = $('scan-input'), scanMsg = $('scan-msg'), scanRes = $('scan-result');
+  let plotBuilt = null, plotOwner = null;
+  const openScan = () => { document.exitPointerLock?.(); scanEl.classList.remove('hidden'); if (!isTouch) scanIn.focus(); };
+  const closeScan = () => scanEl.classList.add('hidden');
+  $('mybag').addEventListener('click', openScan); $('scan-close').addEventListener('click', closeScan);
+  $('scan-wallet').addEventListener('click', async () => { try { const w = await connectWallet(); if (w) { scanIn.value = w.publicKey.toString(); runScan(); } } catch (e) { scanMsg.textContent = 'Wallet connection was cancelled.'; } });
+  $('scan-go').addEventListener('click', () => runScan());
+  scanIn.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') runScan(); });
+  function applyPlot(r) {
+    if (plotBuilt) {
+      player.removeColliders(plotBuilt.colliders);
+      for (const e of plotBuilt.entries) { const i = nav.indexOf(e); if (i >= 0) nav.splice(i, 1); }
+      for (const m of plotBuilt.pickables) { const i = pickables.indexOf(m); if (i >= 0) pickables.splice(i, 1); }
+    }
+    plotBuilt = plot.build(r.owner, r.dead, r.totals); plotOwner = r.owner;
+    nav.push(...plotBuilt.entries); nav.forEach((e, i) => (e.index = i)); pickables.push(...plotBuilt.pickables);
+    player.addColliders(plotBuilt.colliders); renderer.shadowMap.needsUpdate = true;
+    beds.update((g) => flowerCounts[graveKey(g)]);
+    try { history.replaceState(null, '', `/plot/${r.owner}${location.search}`); } catch { /* file:// or preview */ }
+  }
+  async function runScan(addr = scanIn.value.trim(), { quiet = false } = {}) {
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) { scanMsg.textContent = 'Paste a Solana wallet address.'; return null; }
+    scanRes.classList.add('hidden'); scanMsg.textContent = 'Digging through the wallet… checking every token against CoinGecko. This can take up to a minute.';
+    $('scan-go').disabled = true;
+    try {
+      const res = await fetch(`/api/wallet/${addr}/dead`); const r = await res.json();
+      if (!res.ok) throw new Error(r.error || 'Scan failed');
+      applyPlot(r);
+      scanMsg.textContent = '';
+      $('scan-title').textContent = r.dead.length ? `${r.dead.length} dead coin${r.dead.length === 1 ? '' : 's'} found` : 'No dead coins. Impressive.';
+      $('scan-sub').textContent = r.dead.length
+        ? `At their peak these bags were worth ${fmtUsd(r.totals.bagPeakUsd)}. Today: ${fmtUsd(r.totals.bagNowUsd)}.`
+        : `We checked ${r.tokensHeld} tokens. Nothing in this wallet meets the rule (${r.rule}).`;
+      $('scan-list').innerHTML = r.dead.slice(0, 6).map((g) => `<li><span>${g.symbol}</span><span>-${Math.round(g.drawdownPct)}% · ${fmtUsd(g.bagPeakUsd)} → ${fmtUsd(g.bagNowUsd)}</span></li>`).join('');
+      scanRes.classList.remove('hidden');
+      return r;
+    } catch (e) { if (!quiet) scanMsg.textContent = String(e.message || e); return null; }
+    finally { $('scan-go').disabled = false; }
+  }
+  const visitPlot = () => { closeScan(); panel.classList.add('hidden'); if (plotBuilt?.entries[0]) goTo(plotBuilt.entries[0].index); else player.walkTo({ pos: plot.entrance().add(new THREE.Vector3(1.5, 0, 0)), dir: new THREE.Vector3(-1, 0, 0), height: 1 }); lockPointer(); };
+  $('scan-visit').addEventListener('click', visitPlot);
+  $('scan-share').addEventListener('click', () => share({ url: `${location.origin}/plot/${plotOwner}`, text: `My bags, buried with full honours in the Token Cemetery. ${$('scan-sub').textContent}` }));
+
+  // ---------- sharing ----------
+  const shareEl = $('share');
+  function share({ url, text, blink }) {
+    $('share-x').href = `https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
+    $('share-blink').classList.toggle('hidden', !blink); if (blink) $('share-blink').href = blink;
+    $('share-url').value = url; $('share-copy').textContent = 'Copy link';
+    document.exitPointerLock?.(); shareEl.classList.remove('hidden');
+    if (isTouch && navigator.share) navigator.share({ title: 'Token Cemetery', text, url }).then(() => shareEl.classList.add('hidden')).catch(() => {});
+  }
+  $('share-copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('share-url').value); } catch { $('share-url').select(); document.execCommand('copy'); } $('share-copy').textContent = 'Copied'; });
+  $('share-close').addEventListener('click', () => shareEl.classList.add('hidden'));
+  $('p-share').addEventListener('click', () => {
+    if (!shown) return; const g = shown, key = graveKey(g);
+    const owner = plotBuilt && plotBuilt.entries.some((e) => e.grave === g) ? plotOwner : null;
+    const url = `${location.origin}/grave/${encodeURIComponent(key)}${owner ? `?plot=${owner}` : ''}`;
+    const text = `R.I.P. ${g.symbol}. Peak ${fmtUsd(g.peakMarketCapUsd)}, down ${Math.round(g.drawdownPct || 0)}%. Cause of death: ${g.cause}. Lay a flower for 1¢ on Solana 🌹`;
+    share({ url, text, blink: `https://dial.to/?action=${encodeURIComponent(`solana-action:${location.origin}/api/actions/flower/${encodeURIComponent(key)}`)}` });
+  });
+
   const goTo = (i) => { if (!nav.length) return; cur = (i + nav.length) % nav.length; panel.classList.add('hidden'); player.walkTo(nav[cur]); };
   player.on('arrive', (e) => read(e));
   player.on('step', (surface, run) => amb.step(surface, run));
@@ -241,12 +308,42 @@ async function main() {
   const lockPointer = () => { if (!isTouch && canvas.requestPointerLock) canvas.requestPointerLock(); };
   const startEl = $('start');
   $('start-count').textContent = `${nav.length} graves · ${data.graves.filter((g) => g.famous).length} famous · data from CoinGecko`;
-  $('enter').addEventListener('click', () => {
+  // ---------- tour ----------
+  const tour = makeTour({ ctx, camera, player, nav, getPlot: () => plotBuilt,
+    onStart: () => { panel.classList.add('hidden'); closeScan(); shareEl.classList.add('hidden'); document.exitPointerLock?.(); },
+    onEnd: () => { lockPointer(); } });
+  $('tour-btn').addEventListener('click', (e) => { e.stopPropagation(); tour.start(); });
+
+  // ---------- deep links: /grave/<key>, /plot/<wallet> ----------
+  const pathParts = location.pathname.split('/').filter(Boolean);
+  let deep = null;
+  if (pathParts[0] === 'plot' && pathParts[1]) deep = { scan: runScan(pathParts[1], { quiet: true }), plot: true };
+  else if (pathParts[0] === 'grave' && pathParts[1]) {
+    const key = decodeURIComponent(pathParts[1]), owner = params.get('plot');
+    deep = { key, scan: owner ? runScan(owner, { quiet: true }) : null };
+    const e = nav.find((x) => graveKey(x.grave) === key);
+    $('start-deep').textContent = e ? `You were invited to lay a flower on ${e.grave.symbol}` : 'You were invited to lay a flower on a grave'; $('start-deep').classList.remove('hidden');
+  }
+  if (deep?.plot) { $('start-deep').textContent = 'You were invited to visit a plot of dead coins'; $('start-deep').classList.remove('hidden'); }
+  async function followDeep() {
+    if (!deep) return false;
+    const d = deep; deep = null;
+    if (d.scan) await d.scan;
+    if (d.plot) { visitPlot(); return true; }
+    const e = nav.find((x) => graveKey(x.grave) === d.key);
+    if (e) { goTo(e.index); return true; }
+    return false;
+  }
+
+  const enter = (withTour) => {
     startEl.classList.add('hidden'); player.enabled = true;
     if (wantSound) { amb.start(); amb.setMuted(false); }
-    lockPointer();
     if (isTouch) { $('joy').classList.remove('hidden'); $('mbtns').classList.remove('hidden'); }
-  });
+    if (withTour) { tour.start(); return; }
+    lockPointer(); followDeep();
+  };
+  $('enter').addEventListener('click', () => enter(false));
+  $('enter-tour').addEventListener('click', () => enter(true));
   canvas.addEventListener('click', () => { if (player.enabled && document.pointerLockElement !== canvas && player.mode !== 'read') lockPointer(); });
 
   // ---------- keyboard ----------
@@ -258,6 +355,7 @@ async function main() {
       case 'KeyB': e.preventDefault(); goTo(cur < 0 ? nav.length - 1 : cur - 1); break;
       case 'Slash': e.preventDefault(); document.exitPointerLock?.(); input.focus(); break;
       case 'KeyM': soundBtn.click(); break;
+      case 'KeyT': tour.start(); break;
       case 'KeyF': if (player.mode === 'read') layFlower(); break;
     }
     if (player.mode === 'walk' && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) panel.classList.add('hidden');
@@ -311,7 +409,7 @@ async function main() {
   let lightTimer = 0, frames = 0, perfTime = 0, first = true, lastNow = performance.now();
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    player.update(dt, t);
+    player.update(dt, t); tour.update(dt);
     lightTimer -= dt;
     ctx.fx.updateLights(camera.position, t, dt, lightTimer <= 0);
     if (lightTimer <= 0) lightTimer = 0.3;
@@ -341,7 +439,7 @@ async function main() {
   $('hud').classList.remove('hidden');
   startEl.classList.remove('hidden');
   const loader = $('loader'); loader.classList.add('fade'); setTimeout(() => loader.remove(), 900);
-  window.__cemetery = { nav, player, amb, goTo, read, camera };
+  window.__cemetery = { nav, player, amb, goTo, read, camera, tour, runScan };
 }
 
 main().catch((e) => { console.error(e); status('Something went wrong: ' + e.message); });

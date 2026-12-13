@@ -14,7 +14,7 @@ export function stoneGeo(w, h, d) {
   return g;
 }
 
-function faceTexture(ctx, grave, crack, scale = 1) {
+export function faceTexture(ctx, grave, crack, scale = 1) {
   return ctx.T.canvasTex(Math.round(512 * scale), Math.round(736 * scale), (g) => {
     g.scale(scale, scale);
     g.textAlign = 'center';
@@ -100,6 +100,7 @@ function overgrow(ctx, stone, w, h, d, amount) {
 
 // Plots along the cemetery path: two rows on each side, facing the path.
 // The biggest token gets the hero grave; the next ones line the path from the gate inward.
+export const LANE_Z = -1.6; // walkway from the path to the personal plot
 export function namedPlots(ctx) {
   const { px } = ctx, plots = [];
   const rows = [[0, 2.7, 7], [1, 4.8, 5.5], [2, 6.9, 7], [3, 9.0, 5.5], [4, 11.1, 7]];
@@ -107,6 +108,7 @@ export function namedPlots(ctx) {
     for (let z = z0; z > -43; z -= 3.0) {
       for (const side of [-1, 1]) {
         if (side === 1 && off < 5 && z > -3.2 && z < 5.2) continue; // hero plot
+        if (side === 1 && off > 5 && Math.abs(z - LANE_Z) < 1.0) continue; // lane to the personal plot
         const x = px(z) + side * off;
         if (inChapelArea(x, z, 1.4)) continue; // chapel, its plaza and the Keeper statue
         plots.push({ x, z, side, row });

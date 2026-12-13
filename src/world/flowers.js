@@ -4,9 +4,9 @@ import * as THREE from 'three';
 const MAX_PER_GRAVE = 14;
 const COLORS = [0xd8d4cc, 0xc0303a, 0xe6c35a, 0x9a6bd1, 0xe8a0b4, 0xf2efe6];
 
-export function makeFlowerBeds(ctx, nav) {
+export function makeFlowerBeds(ctx, nav, extra = 0) {
   const { scene, hgt } = ctx;
-  const cap = Math.max(64, nav.length * MAX_PER_GRAVE);
+  const cap = Math.max(64, (nav.length + extra) * MAX_PER_GRAVE);
   const stemGeo = new THREE.CylinderGeometry(0.006, 0.008, 1, 4); stemGeo.translate(0, 0.5, 0);
   const bloomGeo = new THREE.IcosahedronGeometry(1, 1); bloomGeo.scale(1, 0.6, 1);
   const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshStandardMaterial({ color: 0x3a5a2a, roughness: 0.9 }), cap);

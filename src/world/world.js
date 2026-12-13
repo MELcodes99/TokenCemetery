@@ -98,7 +98,7 @@ export function buildWorld(ctx) {
     if (Math.abs(x - px(z)) < PW + 0.02 || onPad(x, z) || (Math.abs(x) < 1.7 && z > 0 && z < 3.6) || ctx.inChapel(x, z, 0.3)) continue;
     if (x > -2.6 && x < -1.0 && z > 0.4 && z < 1.6) continue;
     if (Math.abs(x) < 0.95 && z > -0.35 && z < 0.3) continue;
-    const mown = z > -45 && Math.abs(x - px(z)) < 12.6; // tended strip along the path where the named graves stand
+    const mown = (z > -45 && Math.abs(x - px(z)) < 12.6) || (ctx.inPlot && (ctx.inPlot(x, z, 0.4) || ctx.inLane(x, z))); // tended strip along the path where the named graves stand
     if (mown && R() < 0.45) continue;
     const s = mown ? 0.25 + R() * 0.35 : R() < 0.18 ? 1.7 + R() * 0.9 : 0.6 + R() * 0.9;
     dummy.position.set(x, hgt(x, z) - 0.01, z); dummy.rotation.set((R() - 0.5) * 0.5, R() * 6.28, (R() - 0.5) * 0.5); dummy.scale.set(1, s, 1);

@@ -22,11 +22,12 @@
         <div class="loader-title">TOKEN CEMETERY</div>
         <div class="loader-sub">where Solana memecoins go to rest</div>
         <p id="start-count" class="start-count"></p>
-        <button id="enter">Enter the cemetery</button>
+        <p id="start-deep" class="start-deep hidden"></p>
+        <div class="start-btns"><button id="enter">Enter the cemetery</button><button id="enter-tour" class="ghost">▶ Take the tour</button></div>
         <div class="controls desk-only">
           <div><kbd>W A S D</kbd> / <kbd>arrows</kbd> walk · <kbd>Shift</kbd> run · <kbd>mouse</kbd> look</div>
           <div><kbd>E</kbd> read the grave you're facing · <kbd>N</kbd> / <kbd>B</kbd> walk to next / previous grave</div>
-          <div><kbd>/</kbd> search a token · <kbd>M</kbd> sound · <kbd>Esc</kbd> free the mouse</div>
+          <div><kbd>/</kbd> search a token · <kbd>T</kbd> tour · <kbd>M</kbd> sound · <kbd>Esc</kbd> free the mouse</div>
         </div>
         <div class="controls touch-only">
           <div>Thumb anywhere on the left to walk · drag on the right to look</div>
@@ -46,6 +47,8 @@
         <ul id="results" class="hidden"></ul>
       </div>
       <div class="top-right">
+        <button id="tour-btn" title="Cinematic tour (T)">▶ Tour</button>
+        <button id="mybag" title="Find the dead coins in your wallet">My dead coins</button>
         <button id="wallet" title="Connect a Solana wallet">Connect wallet</button>
         <button id="sound" title="Sound (M)">Sound on</button>
       </div>
@@ -90,10 +93,31 @@
       <div class="panel-actions">
         <a id="p-link" target="_blank" rel="noopener">View chart</a>
         <button id="p-flower">Lay a flower · 1¢ (F)</button>
+        <button id="p-share" class="small">Share</button>
       </div>
       <div id="p-flowers" class="flowers"><span id="p-fcount">No flowers yet</span><span id="p-tx"></span></div>
       <div class="panel-foot">Data: CoinGecko · flowers live on Solana · E or move to step back</div>
     </aside>
+    <aside id="scan" class="modal hidden">
+      <h3>Find the dead coins in your wallet</h3>
+      <p class="muted">We check every token you hold against CoinGecko. Anything 95%+ below its peak with almost no trading gets a grave in your own plot.</p>
+      <input id="scan-input" type="text" placeholder="Paste a Solana wallet address" autocomplete="off" spellcheck="false" />
+      <div class="row"><button id="scan-go">Scan</button><button id="scan-wallet" class="ghost">Use my wallet</button></div>
+      <p id="scan-msg" class="muted"></p>
+      <div id="scan-result" class="hidden">
+        <h4 id="scan-title"></h4><p id="scan-sub" class="muted"></p><ul id="scan-list"></ul>
+        <div class="row"><button id="scan-visit">Visit my plot</button><button id="scan-share" class="ghost">Share</button></div>
+      </div>
+      <button id="scan-close" class="close" title="Close">×</button>
+    </aside>
+    <aside id="share" class="modal hidden">
+      <h3>Share</h3>
+      <input id="share-url" type="text" readonly />
+      <div class="row"><a id="share-x" target="_blank" rel="noopener">Post on X</a><button id="share-copy">Copy link</button></div>
+      <a id="share-blink" class="hidden" target="_blank" rel="noopener">Open as a Solana Blink</a>
+      <button id="share-close" class="close" title="Close">×</button>
+    </aside>
+    <div id="caption" class="hidden"><div id="cap-title"></div><div id="cap-sub"></div><div class="cap-skip">press any key or tap to explore</div></div>
     <aside id="wallets" class="hidden">
       <p>No Solana wallet found in this browser.</p>
       <a id="w-phantom" target="_blank" rel="noopener">Open in Phantom</a>
