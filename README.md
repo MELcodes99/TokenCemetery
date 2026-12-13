@@ -1,10 +1,10 @@
 # Token Cemetery
 
-A cinematic 3D graveyard for dead Solana tokens. Every grave is a token that died: its tombstone shows when it launched, when it died, its peak market cap and its cause of death (liquidity pulled, dev dumped, slow bleed, hype faded). Visitors walk the cemetery, read the stones and lay flowers.
+**Where Solana tokens go to rest.** A cinematic 3D cemetery you walk through in first person. Every tombstone is a real Solana token that died, built from CoinGecko market data: when it launched, when it died, its peak market cap, how far it fell, and its cause of death. Visitors read the stones, find the dead coins in their own wallet, and lay flowers that are recorded on Solana.
 
 Built for the CoinGecko x Superteam hackathon (market data track).
 
-> **Status: step 2 of 5.** 3D world, real CoinGecko data pipeline, search, walking between graves and night ambience are in. Solana wallet and flowers come next.
+**Live:** https://tokencemetery.onrender.com · **Repo:** https://github.com/MELcodes99/TokenCemetery
 
 ## Run it
 
@@ -26,62 +26,70 @@ npm run serve               # builds the site and starts the server on http://lo
 
 ### Controls
 
-You walk through the cemetery in first person.
-
 | Desktop | Phone | Action |
 |---|---|---|
-| W A S D / arrow keys | left joystick | walk (Shift to run) |
-| mouse | drag on screen | look around (click to capture the mouse, Esc to free it) |
-| E | Read | read the grave you're facing (you lean in, the details open) |
-| N / B | ▶ / ◀ | walk to the next / previous grave (famous graves first) |
-| / | ⌕ | search a token; you walk straight to its grave |
+| W A S D / arrow keys | thumb on the left half (a joystick appears) | walk; Shift or a full push to run |
+| mouse (click to capture, Esc to free) | drag on the right half | look around |
+| E | Read | read the grave you're facing: you lean in and its details open |
+| N / B | ▶ / ◀ | walk to the next / previous grave |
+| / | ⌕ | search a token and walk straight to its grave |
+| F | Lay a flower | lay a 1¢ flower on the grave you're reading |
+| T | ▶ Tour | cinematic tour (any key or tap ends it) |
 | M | Sound | sound on/off |
 
-### The chapel and the Keeper
+### The Hall of Legends and the Keeper
 
-At the end of the path stands a walk-in memorial chapel: pews, an altar "In Memoriam · Solana Memecoins", stained-glass windows set with the Solana logo, and a **Hall of Survivors**: gold-framed portraits of the best-performing Solana tokens, the ones worth at least 10x their first CoinGecko price, with SOL as the centrepiece behind the altar (token images, multiple, launch year and market cap on each plaque). Beside it, the **Keeper of the Ledger** statue holds a tablet with CoinGecko's logo: a tribute to the API that powers every grave.
+At the end of the path stands a walk-in chapel: pews, an altar "In Memoriam · Solana Memecoins" and stained-glass windows set with the Solana logo. Inside, the **Hall of Legends**: gold-framed portraits of SOL (the centrepiece behind the altar) and the Solana memecoins that made history, WIF, CHILLGUY, MOODENG, POPCAT, BONK, PNUT, FARTCOIN, CHILLHOUSE and GOAT, each with its CoinGecko image, ticker, market cap and multiple since launch. Spare frames go to other Solana tokens that did 10x or more.
 
-Brand files used as-is: `public/brand/coingecko.jpg` and `public/brand/solana.jpg` (official logos, used for attribution and theming).
+Beside the chapel, the **Keeper of the Ledger** statue holds a tablet with CoinGecko's logo: a tribute to the API that powers every grave. Brand files are used as-is from `public/brand/` (official CoinGecko and Solana logos, for attribution and theming).
 
 ### Sound
 
-The night soundscape (crickets, tree-cricket trills, owl, wolves, distant church bell, wind gusts, footsteps on gravel and grass) is synthesized with the Web Audio API. Real recordings sound better: drop files into `public/sfx/` (see `public/sfx/README.md`) and they replace the synthesized layers automatically.
+The night soundscape (crickets, tree-cricket trills, owl, wolves, a distant church bell, wind, footsteps on gravel and grass) is synthesized with the Web Audio API. Drop real recordings into `public/sfx/` (see `public/sfx/README.md`) and they replace the synthesized layers automatically.
 
 ## How it's built
 
-- **Three.js** (pinned to 0.128) with Vite, no image assets: stone, cobblestones, bricks, sky, bark and ground are all generated procedurally at startup.
-- **First-person walking** with collisions, head-bob, footsteps and a carried lantern.
-- **Wet cobblestones** with environment reflections.
-- **Performance:** all candle glows are one draw call, light pools are instanced, only the 8 lights nearest you are real lights, shadows render once, and resolution adapts to keep the frame rate up.
-- **~1,200 graves** in six styles, ~1,800 candles in clusters of 1 to 7, using GPU instancing.
-- **Post-processing:** HDR render, bloom, ACES tone mapping, teal/orange grade, vignette and film grain.
-- Up to ~140 real graves in four rows along the path; famous tokens nearest the gate, the biggest gets the hero grave; famous and bigger tokens get more candles.
-- Walk between graves with the keyboard or the on-screen pad on phones; search jumps the camera to any grave.
-- Night ambience is generated with the Web Audio API: no sound files.
+- **Three.js** (pinned to 0.128) with Vite and vanilla JavaScript. Stone, cobblestones, bricks, sky, stars, bark and ground are generated procedurally at startup; the only image files are the two official logos and the share card.
+- **First-person walking** with collisions, smooth look, gentle head-bob, footsteps and a carried lantern; auto-walk to any grave along the path.
+- **Lighting:** moonlight with static soft shadows, sky fill, contact shadows under every grave, building and tree, candles and lanterns. Only the 8 lights nearest you are real lights and they fade in and out, so nothing pops or flickers.
+- **Night sky:** a cloudy moonlit sky with ~4,000 twinkling stars, a faint Milky Way and the occasional shooting star.
+- **Post-processing:** HDR render with 4x MSAA, bloom on real light sources only, ACES tone mapping and a filmic grade.
+- **Performance:** all candle glows are one draw call, light pools and contact shadows are instanced, shadows render once, grass is one instanced mesh, and resolution adapts slowly to hold the frame rate.
+- **Responsive:** desktop, tablets and phones in both orientations (on-screen joystick and buttons on touch screens).
+- Up to ~140 real graves in rows along the path; the biggest token gets the hero grave and famous tokens get more candles.
 
 ```
 src/
-  main.js            entry: loading, start screen, search, panel, input, loop
-  player.js          first-person walker: movement, collisions, auto-walk, reading
+  main.js            entry: loading, start screen, search, panel, wallet scan, sharing, input, loop
+  player.js          first-person walker: movement, collisions, auto-walk, reading, tour mode
+  tour.js            the cinematic tour
+  solana.js          wallets, 1¢ flower transactions, reading flower counts from the chain
+  polyfill.js        Buffer for @solana/web3.js in the browser
   audio.js           night soundscape (synthesized, or real files from public/sfx)
   post.js            bloom + film grade
   style.css
   world/
-    noise.js         seeded RNG + value noise
+    world.js         sky, lights, terrain, path, grass, gate, lanterns, trees, stars, bats
+    graves.js        tombstones built from the data
+    chapel.js        the chapel, Hall of Legends portraits, mourners and the Keeper statue
+    plot.js          "your plot": the fenced plot for a wallet's dead coins
+    flowers.js       3D flowers at each grave from onchain flower counts
+    fx.js            batched glows, contact shadows, pooled lights, colliders
     textures.js      procedural textures and sky
-    world.js         terrain, path, puddles, rose, candles, gate, chapel, trees, mist
-    graves.js        named graves (from data) + the grave field with candle clusters
-    fx.js            batched glows/decals, pooled lights, colliders
+    noise.js         seeded RNG + value noise
     format.js        date / money / lifespan formatting
-scripts/fetch-graves.mjs         CoinGecko data pipeline
+server/index.mjs                 serves the site, wallet scans, Solana Actions (Blinks), share cards
+scripts/fetch-graves.mjs         CoinGecko data pipeline (npm run fetch-data / fetch-legends)
 scripts/watchlist.json           famous tokens and copycat keywords to check
-public/data/graves.json          generated real data (commit it so the deployed site has data)
+public/data/graves.json          generated real data (committed so the deployed site has data)
 public/data/graves.sample.json   fallback sample graves (not real tokens)
 ```
 
 ## How CoinGecko API is used
 
-`scripts/fetch-graves.mjs` (run with `npm run fetch-data`, about a minute) is the data pipeline. The key stays in `.env` on your machine; the browser only ever loads the generated JSON.
+CoinGecko data is the core of the app, used in three places: the **data pipeline** that finds the dead tokens and builds every grave, the **wallet scan** behind "My dead coins" (see below), and the **SOL/USD price** that sets each flower at exactly 1 US cent.
+
+`scripts/fetch-graves.mjs` (run with `npm run fetch-data`, about a minute) is the data pipeline. The key stays in `.env` on your machine (and in the server's environment for live wallet scans); the browser never sees it. The site loads the generated JSON, and the server calls CoinGecko for wallet scans and Blinks.
 
 **The rule:** a token is **dead** when it is **95%+ below its all-time high** and its **24h volume is under $10k** (both adjustable: `DEAD_DROP`, `MAX_VOLUME`).
 
@@ -89,8 +97,8 @@ public/data/graves.sample.json   fallback sample graves (not real tokens)
 2. `/coins/categories/list` picks the Solana meme categories (Solana Meme, Pump.fun Ecosystem, PolitiFi, Celebrity-Themed and similar).
 3. `/coins/markets` pages through each category, 250 coins per call, with ATH, % from ATH and 24h volume, and applies the rule.
 4. **Famous tokens** from `scripts/watchlist.json` are looked up by symbol (official listing with a Solana contract, so fakes are ignored), with `/search` + `/coins/{id}` and onchain pool search as fallback. They are buried at 80%+ down.
-6. **Legends** for the chapel: `/coins/markets?symbols=wif,chillguy,moodeng,popcat,bonk,pnut,fartcoin,chillhouse,goat&include_tokens=all` (the Solana listing with the biggest market cap for each symbol) plus SOL, with `/coins/{id}/market_chart?days=max` for the since-launch multiple. `npm run fetch-legends` refreshes only the chapel. Remaining frames go to **survivors**: `/coins/markets?category=solana-ecosystem` (top 500 by market cap, stablecoins / wrapped / staked tokens excluded) plus SOL, each checked with `/coins/{id}/market_chart?days=max`; kept if the current price is 10x+ the first recorded price.
 5. Every grave kept gets `/coins/{id}/market_chart?days=max` (full daily price and real market-cap history: launch date, peak, death date, cause of death, the tombstone heartbeat line) and liquidity left from `/onchain/networks/solana/tokens/multi/{addresses}`.
+6. **Legends** for the chapel: `/coins/markets?symbols=wif,chillguy,moodeng,popcat,bonk,pnut,fartcoin,chillhouse,goat&include_tokens=all` (the Solana listing with the biggest market cap for each symbol) plus SOL, with `/coins/{id}/market_chart?days=max` for the since-launch multiple. `npm run fetch-legends` refreshes only the chapel. Remaining frames go to **survivors**: `/coins/markets?category=solana-ecosystem` (top 500 by market cap, stablecoins / wrapped / staked tokens excluded) plus SOL, each checked with `/coins/{id}/market_chart?days=max`; kept if the current price is 10x+ the first recorded price.
 
 `DEEP=1 npm run fetch-data` adds slower onchain passes: dead copycats via `/onchain/search/pools` and the long tail via the **Onchain Megafilter**, with token-level OHLCV (`include_inactive_source=true`).
 
@@ -112,10 +120,9 @@ Every flower in the cemetery is a real Solana transaction.
   1. `SystemProgram.transfer` of 1¢ worth of SOL to the cemetery wallet `5j2xeNLVZUP9MkoPjcrjEmpVvkGjy1id3xKUw65gFsYA`. The SOL/USD price comes from CoinGecko at the moment you click.
   2. An SPL Memo instruction `tokencemetery:flower:<token mint>` naming the grave.
 - **Flowers are read back from the chain:** on load, the site calls `getSignaturesForAddress` on the cemetery wallet, parses the memos and counts flowers per grave. Each grave gets that many 3D flowers at its base, and the panel shows the count with a Solscan link for your own flower.
-- No database: Solana is the guestbook.
-
 - **Solana Actions / Blinks:** `GET /actions.json` maps `/grave/*` to `/api/actions/flower/*`. `GET /api/actions/flower/<token>` returns the grave's title, picture and a "Lay a flower · 1¢" button; `POST` with the visitor's `account` returns the same transfer + memo transaction, unsigned, for their wallet to sign. Paste a grave link into [dial.to](https://dial.to) or (once the domain is registered with the Dialect registry) X.
 - **Reading wallets:** "My dead coins" calls `getTokenAccountsByOwner` (SPL Token and Token-2022) to list every token a wallet holds.
+- No database: Solana is the guestbook.
 
 Optional: set `VITE_SOLANA_RPC_URL` (browser) and `SOLANA_RPC_URL` (server) to your own RPC. Without them, free public RPCs are used.
 
@@ -134,10 +141,17 @@ Results are cached for 10 minutes per wallet and scans are rate-limited.
 
 Create a **Web Service** (not a static site): build command `npm install && npm run build`, start command `npm start`, environment variables `NODE_VERSION=20`, `COINGECKO_API_KEY` (your key, set in the Render dashboard only) and optionally `SOLANA_RPC_URL`.
 
-## Screenshots
-
-_Add 2 to 4 screenshots or GIFs here before submitting._
-
 ## Environment
 
 Copy `.env.example` to `.env` and add your keys. Never commit `.env`.
+
+| Variable | Where | What |
+|---|---|---|
+| `COINGECKO_API_KEY` | `.env` locally, Render dashboard in production | CoinGecko Pro API key (data pipeline and server only, never sent to the browser) |
+| `SOLANA_RPC_URL` | server | RPC for wallet scans and Blink transactions (defaults to the public mainnet RPC) |
+| `VITE_SOLANA_RPC_URL` | browser build | RPC the site uses for flowers (defaults to free public RPCs) |
+| `DEAD_DROP`, `MAX_VOLUME`, `MAX_GRAVES`, `DEEP` | data pipeline | tune the dead rule and how many graves are kept |
+
+## Attribution
+
+Market data by [CoinGecko](https://www.coingecko.com). CoinGecko is credited on screen, in every grave's panel and on the Keeper statue.
