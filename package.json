@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "fetch-data": "node scripts/fetch-graves.mjs",
     "start": "node server/index.mjs",
-    "serve": "npm run build && node server/index.mjs"
+    "serve": "npm run build && node server/index.mjs",
+    "fetch-legends": "LEGENDS_ONLY=1 node scripts/fetch-graves.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^1.99.0",

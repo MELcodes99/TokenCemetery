@@ -10,7 +10,7 @@ export function makeMaterials(T) {
   return {
     stone, darkStone,
     iron: new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness: 0.35, metalness: 0.8, envMapIntensity: 0.8 }),
-    cobble: new THREE.MeshStandardMaterial({ map: T.cobble.map, normalMap: T.cobble.normal, normalScale: new THREE.Vector2(1.3, 1.3), roughnessMap: T.cobble.rough, roughness: 1, metalness: 0, envMapIntensity: 1.0 }),
+    cobble: new THREE.MeshStandardMaterial({ map: T.cobble.map, normalMap: T.cobble.normal, normalScale: new THREE.Vector2(1.3, 1.3), roughnessMap: T.cobble.rough, roughness: 1, metalness: 0, envMapIntensity: 0.55 }),
     brick: new THREE.MeshStandardMaterial({ map: T.brick.map, normalMap: T.brick.normal, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.85, envMapIntensity: 0.5 }),
     wax: new THREE.MeshStandardMaterial({ color: 0xf0e6d2, roughness: 0.5, emissive: 0x3a1c06, emissiveIntensity: 0.5, envMapIntensity: 0.3 }),
     ivy: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, side: THREE.DoubleSide, envMapIntensity: 0.6 }),
@@ -40,7 +40,8 @@ export function buildWorld(ctx) {
   glow(moon.position, 0xbfd0ff, 22, 0.6);
 
   // ---- lights ----
-  scene.add(new THREE.HemisphereLight(0x3a4870, 0x0a0806, 0.25));
+  scene.add(new THREE.HemisphereLight(0x46557f, 0x14100c, 0.42)); // sky fill: night shadows are deep blue, never pure black
+  scene.add(new THREE.AmbientLight(0x2c3858, 0.3)); // a little bounce light
   const sun = new THREE.DirectionalLight(0xa6bcef, 1.6);
   // shadows cover the whole cemetery including the chapel (centre the light on the middle of the path)
   const focus = new THREE.Vector3(0, 0, -16);
@@ -52,10 +53,20 @@ export function buildWorld(ctx) {
   // ---- terrain ----
   const gg = new THREE.PlaneGeometry(160, 160, 240, 240); gg.rotateX(-Math.PI / 2);
   const gp = gg.attributes.position;
-  for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i); let y = hgt(x, z); if (z < -48) y += 0.6 * N.fbm(x * 0.08, z * 0.08, 3); gp.setY(i, y); }
+  const PWd = ctx.PATH_HALF_WIDTH + 0.5;
+  for (let i = 0; i < gp.count; i++) {
+    const x = gp.getX(i), z = gp.getZ(i); let y = hgt(x, z); if (z < -48) y += 0.6 * N.fbm(x * 0.08, z * 0.08, 3);
+    if (z < 15 && z > -45 && Math.abs(x - px(z)) < PWd) y -= 0.12; // sink the soil under the path so it never pokes through the cobbles
+    gp.setY(i, y);
+  }
   gg.computeVertexNormals();
+  { // the field darkens gently away from the cemetery (no fog, just less moonlit ground)
+    const cols = new Float32Array(gp.count * 3);
+    for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), z = gp.getZ(i) + 16, d = Math.hypot(x * 1.1, z * 0.8); const k = 1 - 0.55 * Math.min(1, Math.max(0, (d - 26) / 40)); cols[i * 3] = cols[i * 3 + 1] = cols[i * 3 + 2] = k; }
+    gg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  }
   T.ground.repeat.set(46, 46);
-  const ground = new THREE.Mesh(gg, new THREE.MeshStandardMaterial({ map: T.ground, roughness: 0.95, envMapIntensity: 0.4 }));
+  const ground = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ map: T.ground, color: 0xc4c4ba, vertexColors: true })); // Lambert: no grazing-angle sheen on the field
   ground.receiveShadow = true; scene.add(ground);
 
   // ---- cobble path ----
@@ -83,13 +94,15 @@ export function buildWorld(ctx) {
   // ---- grass ----
   const blade = new THREE.PlaneGeometry(0.02, 0.34, 1, 5); blade.translate(0, 0.17, 0);
   { const p = blade.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 0.34; p.setX(i, p.getX(i) * (1 - y * 0.92)); p.setZ(i, p.getZ(i) + y * y * 0.1); } blade.computeVertexNormals(); }
-  const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, side: THREE.DoubleSide, envMapIntensity: 0.5 });
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide, envMapIntensity: 0.3 });
   // gentle wind sway
   const windU = { value: 0 }; ctx.uniforms.time = windU;
   grassMat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = windU;
-    sh.vertexShader = 'uniform float uTime;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\nfloat hgtW=position.y/0.34;vec4 wp=instanceMatrix*vec4(0.0,0.0,0.0,1.0);transformed.x+=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*0.04*hgtW*hgtW;transformed.z+=cos(uTime*1.1+wp.z*0.6)*0.03*hgtW*hgtW;');
+    sh.vertexShader = 'uniform float uTime;\nvarying float vGH;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nfloat hgtW=position.y/0.34;vGH=hgtW;vec4 wp=instanceMatrix*vec4(0.0,0.0,0.0,1.0);transformed.x+=sin(uTime*1.3+wp.x*0.7+wp.z*0.5)*0.04*hgtW*hgtW;transformed.z+=cos(uTime*1.1+wp.z*0.6)*0.03*hgtW*hgtW;');
+    // self-shadowed roots, lighter tips: grass looks dense instead of flat
+    sh.fragmentShader = 'varying float vGH;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= mix(0.32, 1.08, smoothstep(0.0, 0.9, vGH));');
   };
   const NG = ctx.quality === 'low' ? 50000 : 140000;
   const gm = new THREE.InstancedMesh(blade, grassMat, NG); let gi = 0;
@@ -127,7 +140,7 @@ export function buildWorld(ctx) {
 
   // ---- mist + bats ----
   const mists = [];
-  for (let i = 0; i < (ctx.quality === 'low' ? 70 : 150); i++) {
+  for (let i = 0; i < 0; i++) { // mist removed
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.mist, color: 0x9aa6c8, transparent: true, opacity: 0.1 + R() * 0.16, depthWrite: false }));
     const sc = 5 + R() * 11; s.scale.set(sc, sc * 0.3, 1); s.material.rotation = (R() - 0.5) * 0.12;
     let x = (R() - 0.5) * 50; const z = 12 - R() * 55; if (Math.hypot(x, z - 1) < 2.5) x += 4; if (ctx.inChapel(x, z, 0)) x += 14;
@@ -166,7 +179,7 @@ export function buildWorld(ctx) {
     g.setAttribute('size', new THREE.BufferAttribute(size, 1)); g.setAttribute('scol', new THREE.BufferAttribute(col, 3)); g.setAttribute('seed', new THREE.BufferAttribute(seed, 1)); g.setAttribute('vis', new THREE.BufferAttribute(vis, 1));
     const su = { uTime: { value: 0 }, uPR: { value: renderer.getPixelRatio() } };
     const stars = new THREE.Points(g, new THREE.ShaderMaterial({ uniforms: su, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: 'attribute float size; attribute vec3 scol; attribute float seed; attribute float vis; uniform float uTime; uniform float uPR; varying vec3 vC; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; float tw = 0.72 + 0.28*sin(uTime*(1.5+fract(seed)*3.0)+seed*7.0) * sin(uTime*0.7+seed); vA = vis*tw; vC = scol; gl_PointSize = size*uPR; }',
+      vertexShader: 'attribute float size; attribute vec3 scol; attribute float seed; attribute float vis; uniform float uTime; uniform float uPR; varying vec3 vC; varying float vA; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); gl_Position = projectionMatrix*mv; float tw = 0.86 + 0.14*sin(uTime*(0.6+fract(seed)*1.2)+seed*7.0) * sin(uTime*0.35+seed); vA = vis*tw; vC = scol; gl_PointSize = size*uPR; }',
       fragmentShader: 'varying vec3 vC; varying float vA; void main(){ vec2 p = gl_PointCoord-0.5; float d = length(p); float core = smoothstep(0.5,0.0,d); float a = core*core*vA; gl_FragColor = vec4(vC*a*1.6, a); }' }));
     stars.frustumCulled = false; stars.renderOrder = -1; stars.position.set(0, 0, 0); scene.add(stars);
     updaters.push((t, dt, cam) => { su.uTime.value = t; su.uPR.value = renderer.getPixelRatio(); if (cam) stars.position.copy(cam.position); });

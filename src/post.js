@@ -23,9 +23,9 @@ const GradeShader = {
       float L=dot(c,vec3(0.299,0.587,0.114));
       float sh=clamp(1.0-L*2.2,0.0,1.0), hi=clamp((L-0.35)*1.8,0.0,1.0);
       c+=sh*vec3(-0.03,0.025,0.07)+hi*vec3(0.06,0.0,-0.06);
-      c=clamp(c,0.0,1.0); c=c-0.18*(c-c*c)*(2.0*c-1.0); c=clamp(c*1.04,0.0,1.0);
+      c=clamp(c,0.0,1.0); c=c-0.18*(c-c*c)*(2.0*c-1.0); c=clamp(c*1.03,0.0,1.0);
       vec2 d=(vUv-0.5)*2.0; c*=clamp(1.12-0.42*dot(d,d),0.3,1.0);
-      c+=(rand(vUv*vec2(1733.0,977.0)+fract(time))-0.5)*0.03;
+      c+=(rand(gl_FragCoord.xy)-0.5)/255.0; // static dither: no banding, no crawling grain
       gl_FragColor=vec4(c,1.0);
     }`,
 };
@@ -40,7 +40,7 @@ export function makeComposer(renderer, scene, camera, quality) {
   else rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, opts);
   const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), quality === 'low' ? 0.5 : 0.65, 0.55, 0.85);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), quality === 'low' ? 0.42 : 0.5, 0.5, 0.9); // threshold high: only real lights bloom, no sparkle
   composer.addPass(bloom);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);

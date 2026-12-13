@@ -340,6 +340,38 @@ async function survivors(sol) {
   return out;
 }
 
+// ---------- legends: the famous Solana memecoins honoured in the chapel ----------
+const LEGENDS = ['wif', 'chillguy', 'moodeng', 'popcat', 'bonk', 'pnut', 'fartcoin', 'chillhouse', 'goat'];
+async function legendsHall(sol) {
+  const rows = await tryApi('/coins/markets', { vs_currency: 'usd', symbols: LEGENDS.join(','), include_tokens: 'all', per_page: 250 });
+  const out = [];
+  for (const sym of LEGENDS) {
+    const m = (Array.isArray(rows) ? rows : []).filter((r) => (r.symbol || '').toLowerCase() === sym && sol.has(r.id)).sort((a, b) => (b.market_cap || 0) - (a.market_cap || 0))[0];
+    if (!m) { console.log(`  legend not found on Solana: ${sym.toUpperCase()}`); continue; }
+    const chart = await tryApi(`/coins/${m.id}/market_chart`, { vs_currency: 'usd', days: 'max', interval: 'daily' });
+    const prices = (chart?.prices || []).filter((p) => p[1] > 0);
+    const launch = prices.length ? prices[0][1] : null, now = m.current_price || (prices.length ? prices[prices.length - 1][1] : 0);
+    out.push({ id: m.id, symbol: `$${(m.symbol || '').toUpperCase()}`, name: m.name, image: m.image || null, marketCapUsd: Math.round(m.market_cap || 0), legend: true,
+      launchDate: prices.length ? new Date(prices[0][0]).toISOString().slice(0, 10) : null, launchPriceUsd: launch, priceUsd: now,
+      multiple: launch ? Math.round((now / launch) * 10) / 10 : null, athUsd: m.ath || null, athDate: m.ath_date ? m.ath_date.slice(0, 10) : null,
+      url: `https://www.coingecko.com/en/coins/${m.id}` });
+  }
+  return out;
+}
+async function solRow() {
+  const j = await tryApi('/coins/markets', { vs_currency: 'usd', ids: 'solana' }); const m = Array.isArray(j) && j[0]; if (!m) return null;
+  const chart = await tryApi('/coins/solana/market_chart', { vs_currency: 'usd', days: 'max', interval: 'daily' });
+  const prices = (chart?.prices || []).filter((p) => p[1] > 0); const launch = prices.length ? prices[0][1] : null;
+  return { id: 'solana', symbol: '$SOL', name: 'Solana', image: m.image, marketCapUsd: Math.round(m.market_cap), launchDate: prices.length ? new Date(prices[0][0]).toISOString().slice(0, 10) : null,
+    launchPriceUsd: launch, priceUsd: m.current_price, multiple: launch ? Math.round((m.current_price / launch) * 10) / 10 : null, url: 'https://www.coingecko.com/en/coins/solana' };
+}
+// chapel portraits: SOL first, then the legends, then other 10x survivors
+function chapelHall(survivorList, legendList, sol0) {
+  const hall = [], seen = new Set();
+  for (const x of [sol0 || survivorList.find((s) => s.id === 'solana'), ...legendList, ...survivorList]) if (x && !seen.has(x.id)) { seen.add(x.id); hall.push(x); }
+  return hall.slice(0, 11);
+}
+
 // ---------- main ----------
 async function main() {
   console.log(`Token Cemetery data pipeline (base ${BASE})`);
@@ -347,6 +379,15 @@ async function main() {
 
   console.log('1/5 Loading Solana contract addresses…');
   const sol = await solanaPlatformMap();
+  if (process.env.LEGENDS_ONLY) { // quick refresh of the chapel portraits only
+    if (!fs.existsSync(OUT)) { console.error('No graves.json yet: run npm run fetch-data first.'); process.exit(1); }
+    const cur = JSON.parse(fs.readFileSync(OUT, 'utf8'));
+    const leg = await legendsHall(sol), s0 = await solRow();
+    cur.survivors = chapelHall((cur.survivors || []).filter((x) => !x.legend), leg, s0);
+    fs.writeFileSync(OUT, JSON.stringify(cur, null, 2));
+    console.log(`Chapel updated: ${cur.survivors.map((x) => x.symbol).join(', ')}`);
+    return;
+  }
   console.log(`  ${sol.size.toLocaleString()} coins on Solana`);
 
   console.log('2/5 Scanning categories…');
@@ -435,8 +476,11 @@ async function main() {
   }
 
   console.log('Survivors for the chapel (10x+ since launch)…');
-  const legends = await survivors(sol);
-  console.log('  ' + (legends.map((l) => `${l.symbol} ${l.multiple}x`).join(', ') || 'none'));
+  const tenX = await survivors(sol);
+  console.log('  ' + (tenX.map((l) => `${l.symbol} ${l.multiple}x`).join(', ') || 'none'));
+  console.log('Legends for the chapel…');
+  const legends = chapelHall(tenX, await legendsHall(sol), null);
+  console.log('  ' + legends.map((l) => l.symbol).join(', '));
 
   console.log('\nWhy tokens were skipped:');
   for (const [r, n] of Object.entries(reject).sort((a, b) => b[1] - a[1])) console.log(`  ${String(n).padStart(5)}  ${r}   e.g. ${rejectEx[r].join(', ')}`);

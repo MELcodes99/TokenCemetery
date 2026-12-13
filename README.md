@@ -20,7 +20,7 @@ npm run serve               # builds the site and starts the server on http://lo
 ### Features
 
 - **Walk the cemetery** in first person: every tombstone is a dead Solana token, built from CoinGecko data.
-- **▶ Tour** (or `T`): a cinematic flight past the biggest graves, the Keeper of the Ledger and into the Chapel of Survivors. Any key or tap ends it.
+- **▶ Tour** (or `T`): a two-minute cinematic flight past the biggest graves and famous fallen tokens (MOTHER, HAWK, TRUMP, MELANIA, LIBRA…), the Keeper of the Ledger and into the **Hall of Legends**, the chapel where SOL and the Solana memecoins that made history (WIF, CHILLGUY, MOODENG, POPCAT, BONK, PNUT, FARTCOIN, CHILLHOUSE, GOAT) hang in gold frames. Any key or tap ends it.
 - **My dead coins:** paste any Solana wallet (or connect yours). Every token it still holds is checked against CoinGecko, and the dead ones are buried in **your own fenced plot**, with what the bag was worth at its peak and today. Share it as `/plot/<wallet>`.
 - **Lay a flower (1¢ on Solana)** on any grave, from the site or from a **Blink**: every grave has a share link `/grave/<token>` that unfurls as a Solana Action, so people can lay a flower straight from X or dial.to.
 
@@ -89,7 +89,7 @@ public/data/graves.sample.json   fallback sample graves (not real tokens)
 2. `/coins/categories/list` picks the Solana meme categories (Solana Meme, Pump.fun Ecosystem, PolitiFi, Celebrity-Themed and similar).
 3. `/coins/markets` pages through each category, 250 coins per call, with ATH, % from ATH and 24h volume, and applies the rule.
 4. **Famous tokens** from `scripts/watchlist.json` are looked up by symbol (official listing with a Solana contract, so fakes are ignored), with `/search` + `/coins/{id}` and onchain pool search as fallback. They are buried at 80%+ down.
-6. **Survivors** for the chapel: `/coins/markets?category=solana-ecosystem` (top 500 by market cap, stablecoins / wrapped / staked tokens excluded) plus SOL, each checked with `/coins/{id}/market_chart?days=max`; kept if the current price is 10x+ the first recorded price.
+6. **Legends** for the chapel: `/coins/markets?symbols=wif,chillguy,moodeng,popcat,bonk,pnut,fartcoin,chillhouse,goat&include_tokens=all` (the Solana listing with the biggest market cap for each symbol) plus SOL, with `/coins/{id}/market_chart?days=max` for the since-launch multiple. `npm run fetch-legends` refreshes only the chapel. Remaining frames go to **survivors**: `/coins/markets?category=solana-ecosystem` (top 500 by market cap, stablecoins / wrapped / staked tokens excluded) plus SOL, each checked with `/coins/{id}/market_chart?days=max`; kept if the current price is 10x+ the first recorded price.
 5. Every grave kept gets `/coins/{id}/market_chart?days=max` (full daily price and real market-cap history: launch date, peak, death date, cause of death, the tombstone heartbeat line) and liquidity left from `/onchain/networks/solana/tokens/multi/{addresses}`.
 
 `DEEP=1 npm run fetch-data` adds slower onchain passes: dead copycats via `/onchain/search/pools` and the long tail via the **Onchain Megafilter**, with token-level OHLCV (`include_inactive_source=true`).

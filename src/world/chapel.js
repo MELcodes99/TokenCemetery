@@ -213,6 +213,7 @@ export function buildChapel(ctx, graves, survivors = []) {
   // Without survivor data (older graves.json) it falls back to the most famous dead tokens.
   const hall = survivors.length ? survivors : graves.filter((g) => g.famous).slice(0, 10);
   const famous = hall.slice(0, 11);
+  CHAPEL.portraits = [];
   const spots = [];
   for (const lz of [-4, 0, 4]) [-1, 1].forEach((s) => spots.push({ x: s * (HW - T2 - 0.02), z: lz + (s < 0 ? 0 : 0), ry: -s * Math.PI / 2, y: FY + 1.55 }));
   spots.unshift({ x: 0, z: -HD + 1.15, ry: 0, y: FY + 2.75, big: true }); // centrepiece on a gold stand behind the altar: SOL
@@ -225,7 +226,7 @@ export function buildChapel(ctx, graves, survivors = []) {
   famous.forEach((g, i) => {
     const sp = spots[i]; if (!sp) return;
     const P = new THREE.Group(); P.position.set(sp.x, sp.y, sp.z); P.rotation.y = sp.ry; if (sp.big) { P.scale.setScalar(1.3); box(0.08, 1.5, 0.08, gold, sp.x, FY + 0.3 + 0.75, sp.z - 0.05); } G.add(P);
-    const live = g.multiple != null;
+    const live = g.multiple != null || g.legend;
     P.add(new THREE.Mesh(frameGeo, gold));
     const back = new THREE.Mesh(new THREE.ShapeGeometry(frameShape), new THREE.MeshStandardMaterial({ color: 0x120a1e, roughness: 0.8 })); back.position.z = -0.005; P.add(back);
     const fallback = T.canvasTex(256, 256, (c, w, h) => { const gr = c.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w / 2); gr.addColorStop(0, '#3b1a6a'); gr.addColorStop(1, '#120a1e'); c.fillStyle = gr; c.fillRect(0, 0, w, h); c.fillStyle = '#d8bd7a'; c.textAlign = 'center'; c.font = `bold ${g.symbol.length > 8 ? 34 : 46}px Georgia, serif`; c.fillText(g.symbol, w / 2, h / 2 + 14); });
@@ -234,13 +235,14 @@ export function buildChapel(ctx, graves, survivors = []) {
     if (g.image) loader.load(g.image, (tex) => { tex.encoding = THREE.sRGBEncoding; imgMat.map = tex; imgMat.emissiveMap = tex; imgMat.needsUpdate = true; }, undefined, () => {});
     const plaque = T.canvasTex(384, 96, (c, w, h) => {
       c.fillStyle = '#2b2416'; c.fillRect(0, 0, w, h); c.strokeStyle = '#c8a050'; c.lineWidth = 4; c.strokeRect(4, 4, w - 8, h - 8); c.textAlign = 'center';
-      c.fillStyle = '#e6cf8f'; c.font = 'bold 30px Georgia, serif'; c.fillText(live ? `${g.symbol}  ▲ ${g.multiple >= 100 ? Math.round(g.multiple) : g.multiple}x` : g.symbol, w / 2, 40);
+      c.fillStyle = '#e6cf8f'; c.font = 'bold 30px Georgia, serif'; c.fillText(live && g.multiple >= 1.5 ? `${g.symbol}  ▲ ${g.multiple >= 100 ? Math.round(g.multiple) : g.multiple}x` : g.symbol, w / 2, 40);
       c.font = '20px Georgia, serif'; c.fillStyle = live ? '#8fd48a' : '#b9a272';
-      c.fillText(live ? `since ${g.launchDate.slice(0, 4)} · mcap ${fmtUsd(g.marketCapUsd)}` : `peak ${fmtUsd(g.peakMarketCapUsd)} · -${Math.round(g.drawdownPct ?? 99)}% · ${g.status === 'zombie' ? 'zombie' : 'dead'}`, w / 2, 74);
+      c.fillText(live ? `${g.launchDate ? `since ${g.launchDate.slice(0, 4)} · ` : ''}mcap ${fmtUsd(g.marketCapUsd)}` : `peak ${fmtUsd(g.peakMarketCapUsd)} · -${Math.round(g.drawdownPct ?? 99)}% · ${g.status === 'zombie' ? 'zombie' : 'dead'}`, w / 2, 74);
     });
     const pq = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.24), new THREE.MeshStandardMaterial({ map: plaque, roughness: 0.4, metalness: 0.3 })); pq.position.set(0, -0.62, 0.075); P.add(pq);
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.05, 0.22), gold); shelf.position.set(0, -0.86, 0.11); P.add(shelf);
     P.updateMatrixWorld();
+    (CHAPEL.portraits ||= []).push({ g, pos: new THREE.Vector3(0, 0.1, 0).applyMatrix4(P.matrixWorld), normal: new THREE.Vector3(0, 0, 1).applyQuaternion(P.getWorldQuaternion(new THREE.Quaternion())), big: !!sp.big });
     [-0.22, 0.2].forEach((ox, k) => { const p = new THREE.Vector3(ox, -0.835, 0.13).applyMatrix4(P.matrixWorld); ctx.candle(p.x, p.z, 0.12 + k * 0.05, 0.035, k === 0, p.y); });
     ctx.fx.decal(new THREE.Vector3(0, 0, 0.03).applyMatrix4(P.matrixWorld), 1.6, 0.22, true, CHAPEL.rot + sp.ry);
   });

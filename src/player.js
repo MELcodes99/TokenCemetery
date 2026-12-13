@@ -140,7 +140,7 @@ export function createPlayer(ctx, camera, dom) {
     // head bob + footsteps
     bobAmt += ((speed > 0.2 ? 1 : 0) - bobAmt) * Math.min(1, dt * 6);
     bobPhase += dt * speed * 3.6;
-    const bob = Math.sin(bobPhase) * 0.022 * bobAmt, sway = Math.cos(bobPhase * 0.5) * 0.012 * bobAmt;
+    const bob = Math.sin(bobPhase) * 0.014 * bobAmt, sway = Math.cos(bobPhase * 0.5) * 0.007 * bobAmt;
     const stepPhase = Math.floor(bobPhase / Math.PI);
     if (speed > 0.3 && stepPhase !== lastStepPhase) { lastStepPhase = stepPhase; const onStone = Math.abs(pos.x - px(pos.z)) < 1.1 || onPad(pos.x, pos.z); listeners.step.forEach((fn) => fn(onStone ? 'gravel' : 'grass', speed > 2.5)); }
 

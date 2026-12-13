@@ -34,12 +34,27 @@ export function makeTour({ ctx, camera, player, nav, getPlot, onStart, onEnd }) 
     S.push({ dur: 8, from: V(px(17) + 1.5, 7.5, 18), to: V(px(11), 1.75, 11.5), lookFrom: V(0, 1, -12), lookTo: V(px(0), 1.2, -2), title: 'TOKEN CEMETERY', sub: 'Where Solana tokens go to rest' });
     const hero = nav.find((e) => e.hero);
     if (hero) { const h = graveShot(hero, 'The biggest grave · ', 7); h.from = V(gate.x, 1.7, 7); S.push(h); }
-    nav.filter((e) => e.grave.famous && !e.hero && !e.plot).slice(0, 2).forEach((e) => S.push(graveShot(e, 'Famous · ')));
+    // the famous fallen: the ones people ask about first, then the biggest of the rest
+    const PRIORITY = ['MOTHER', 'HAWK', 'TRUMP', 'MELANIA', 'LIBRA', 'JENNER', 'BODEN', 'DADDY', 'SLERF', 'MYRO'];
+    const fam = nav.filter((e) => e.grave.famous && !e.hero && !e.plot);
+    const sym = (e) => e.grave.symbol.replace('$', '').toUpperCase();
+    const picked = [...PRIORITY.map((p) => fam.find((e) => sym(e) === p)).filter(Boolean), ...fam.sort((a, b) => b.grave.peakMarketCapUsd - a.grave.peakMarketCapUsd)];
+    [...new Set(picked)].slice(0, 6).forEach((e) => S.push(graveShot(e, 'Famous · ', 5)));
     const count = nav.filter((e) => !e.plot).length;
     S.push({ dur: 8, from: V(px(-6) + 1, 3.2, -4), to: V(px(-24) + 1, 5.5, -22), lookFrom: V(px(-14), 0.6, -14), lookTo: CW(0, 4, 4), title: `${count} graves`, sub: 'Every tombstone is built from real CoinGecko market data' });
     const k = CHAPEL.keeper || CW(6.4, 0, 10.6);
     S.push({ dur: 7, orbit: { c: k.clone().setY(2.7), r: 4.3, a0: CHAPEL.rot - 0.55 - 0.6, a1: CHAPEL.rot - 0.55 + 0.35, y0: 2.3, y1: 3.0 }, title: 'The Keeper of the Ledger', sub: 'Data powered by the CoinGecko API' });
-    S.push({ dur: 10, path: [CW(0, 2.0, 17), CW(0, 1.9, 9.6), CW(0, 2.2, 3), CW(0, 2.4, -3.2)], lookFrom: CW(0, 2.6, 0), lookTo: CW(0, CHAPEL.FY + 2.75, -CHAPEL.HD + 1.15), title: 'The Chapel of Survivors', sub: 'Solana tokens that did 10x or more since launch' });
+    S.push({ dur: 10, path: [CW(0, 2.0, 17), CW(0, 1.9, 9.6), CW(0, 2.2, 3), CW(0, 2.4, -3.2)], lookFrom: CW(0, 2.6, 0), lookTo: CW(0, CHAPEL.FY + 2.75, -CHAPEL.HD + 1.15), title: 'The Hall of Legends', sub: 'The Solana memecoins that made history' });
+    // walk past the portraits
+    const ports = (CHAPEL.portraits || []).filter((p) => !p.big).slice(0, 9);
+    for (const p of ports) {
+      const g = p.g, side = V(p.normal.z, 0, -p.normal.x);
+      const facts = [g.multiple >= 1.5 ? `▲ ${g.multiple >= 100 ? Math.round(g.multiple) : g.multiple}x since launch` : null, g.marketCapUsd ? `market cap ${fmtUsd(g.marketCapUsd)}` : null].filter(Boolean).join(' · ');
+      const aim = p.pos.clone().add(V(0, -0.45, 0));
+      S.push({ dur: 3.6, from: p.pos.clone().addScaledVector(p.normal, 2.3).addScaledVector(side, 0.5).add(V(0, -0.15, 0)), to: p.pos.clone().addScaledVector(p.normal, 1.95).addScaledVector(side, -0.3).add(V(0, -0.15, 0)), lookFrom: aim, lookTo: aim, title: g.symbol, sub: facts || g.name || '' });
+    }
+    const solP = (CHAPEL.portraits || []).find((p) => p.big);
+    if (solP) S.push({ dur: 5, from: solP.pos.clone().addScaledVector(solP.normal, 4.2).setY(solP.pos.y - 0.4), to: solP.pos.clone().addScaledVector(solP.normal, 2.4).setY(solP.pos.y - 0.1), lookFrom: solP.pos.clone(), lookTo: solP.pos.clone(), title: solP.g.symbol, sub: solP.g.multiple ? `▲ ${Math.round(solP.g.multiple)}x since launch · the chain they all live on` : 'The chain they all live on' });
     const plot = getPlot && getPlot();
     if (plot && plot.entries.length) {
       const e = plot.entries[0];

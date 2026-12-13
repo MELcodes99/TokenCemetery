@@ -11,7 +11,22 @@ export function stoneGeo(w, h, d) {
   const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.035, bevelSegments: 4, curveSegments: 40 });
   g.translate(0, 0, -d / 2);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.5, uv.getY(i) * 0.5);
+  // weathering: damp, dirty foot fading up to clean stone, slightly sun-bleached top
+  const p = g.attributes.position, col = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / h, foot = Math.min(1, Math.max(0, y / 0.32)), k = (0.5 + 0.5 * foot * foot * (3 - 2 * foot)) * (1 + 0.06 * Math.max(0, y - 0.75));
+    col[i * 3] = k * 0.97; col[i * 3 + 1] = k; col[i * 3 + 2] = k * 0.95;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
+}
+// tombstone materials that use the weathering colours (cached per scene)
+export function graveMats(ctx) {
+  if (!ctx._graveMats) {
+    const a = ctx.mats.stone.clone(), b = ctx.mats.darkStone.clone(); a.vertexColors = b.vertexColors = true;
+    ctx._graveMats = { stone: a, darkStone: b };
+  }
+  return ctx._graveMats;
 }
 
 export function faceTexture(ctx, grave, crack, scale = 1) {
@@ -130,7 +145,7 @@ export function buildNamedGraves(ctx, graves) {
     const g = graves[0], w = 1.5, h = 2.1, d = 0.28, y0 = hgt(0, -0.05);
     const base = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.24, d + 0.4), mats.stone);
     base.position.set(0, y0 + 0.08, -0.05); base.castShadow = base.receiveShadow = true; scene.add(base);
-    const stone = new THREE.Mesh(stoneGeo(w, h, d), mats.stone);
+    const stone = new THREE.Mesh(stoneGeo(w, h, d), graveMats(ctx).stone);
     stone.position.set(0, y0 + 0.2, -0.05); stone.rotation.set(-0.03, 0, 0.03); stone.castShadow = stone.receiveShadow = true;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.907, h * 0.933),
       new THREE.MeshStandardMaterial({ map: faceTexture(ctx, g, true), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 0.3 }));
@@ -150,7 +165,7 @@ export function buildNamedGraves(ctx, graves) {
     const dir = new THREE.Vector3(Math.sin(ry), 0, Math.cos(ry));
     const base = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.2, 0.5), mats.darkStone);
     base.position.set(p.x, y0 + 0.06, p.z); base.rotation.y = ry; base.receiveShadow = true; scene.add(base);
-    const stone = new THREE.Mesh(geo, mats.darkStone);
+    const stone = new THREE.Mesh(geo, graveMats(ctx).darkStone);
     stone.position.set(p.x, y0 + 0.15, p.z); stone.rotation.set((R() - 0.5) * 0.05, ry, (R() - 0.5) * 0.1);
     stone.castShadow = stone.receiveShadow = true;
     const face = new THREE.Mesh(new THREE.PlaneGeometry(0.85 * 0.907, 1.25 * 0.933),

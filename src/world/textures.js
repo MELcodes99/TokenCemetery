@@ -125,7 +125,7 @@ export function makeTextures({ R, N }) {
       const b = 52 + c * 48 + n * 36; return [b * 1.02, b * 0.98, b * 0.93];
     }),
     rough: dataTex(CW, CW, (x, y) => {
-      const k = y * CW + x, wet = fbm(x / 90 + 3, y / 90, 3), r = cobE[k] < 5 ? 0.8 : 0.22 + 0.25 * (1 - wet);
+      const k = y * CW + x, wet = fbm(x / 90 + 3, y / 90, 3), r = cobE[k] < 5 ? 0.85 : 0.42 + 0.28 * (1 - wet); // damp sheen, not black mirror puddles
       return [r * 255, r * 255, r * 255];
     }, false),
     normal: normalFromHeight(cobH, CW, CW, 9),

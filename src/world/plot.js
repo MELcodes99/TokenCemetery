@@ -1,7 +1,7 @@
 // "Your plot": a fenced family plot east of the path where a visitor's own dead coins are buried.
 // The fence and gate are always there; the graves are built after a wallet scan.
 import * as THREE from 'three';
-import { stoneGeo, faceTexture, LANE_Z } from './graves.js';
+import { stoneGeo, faceTexture, LANE_Z, graveMats } from './graves.js';
 import { fmtUsd } from './format.js';
 
 export const PLOT = { x0: 12.6, x1: 22.2, z0: -8.6, z1: 5.4, gateZ: LANE_Z };
@@ -94,7 +94,7 @@ export function makePlot(ctx) {
 
   function clear() {
     if (!group) return;
-    group.traverse((o) => { if (o.geometry && o.geometry !== geo) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose?.(); } });
+    group.traverse((o) => { if (o.userData.shared) return; if (o.geometry && o.geometry !== geo) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose?.(); } });
     scene.remove(group); group = null; entries = []; colliders = [];
   }
 
@@ -110,7 +110,7 @@ export function makePlot(ctx) {
       const x = COLS[i % COLS.length], z = ROWS[[2, 3, 1, 4, 0, 5][Math.floor(i / COLS.length)]];
       const y0 = hgt(x, z);
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 1.2), mats.darkStone); base.position.set(x, y0 + 0.06, z); base.receiveShadow = true; group.add(base);
-      const stone = new THREE.Mesh(geo, mats.stone); stone.position.set(x, y0 + 0.15, z); stone.rotation.set(0, ry, (i % 3 - 1) * 0.03); stone.castShadow = true;
+      const stone = new THREE.Mesh(geo, graveMats(ctx).stone); stone.position.set(x, y0 + 0.15, z); stone.rotation.set(0, ry, (i % 3 - 1) * 0.03); stone.castShadow = true;
       const face = new THREE.Mesh(new THREE.PlaneGeometry(0.85 * 0.907, 1.25 * 0.933),
         new THREE.MeshStandardMaterial({ map: faceTexture(ctx, g, i % 4 === 1, ctx.quality === 'low' ? 0.5 : 0.6), transparent: true, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, envMapIntensity: 0.3 }));
       face.position.set(0, 1.25 * 0.505, 0.136); stone.add(face); group.add(stone);
@@ -127,7 +127,7 @@ export function makePlot(ctx) {
       }
       const entry = { grave: g, pos: new THREE.Vector3(x, y0, z), dir: dir.clone(), height: 1.25, plot: true, via, area };
       stone.userData.nav = entry; face.userData.nav = entry; pickables.push(stone, face);
-      entries.push(entry); colliders.push({ x, z, r: 0.62 });
+      entries.push(entry); colliders.push({ x, z, r: 0.62 }); group.add(ctx.fx.aoMesh(x, z, 0.62));
     });
     if (!graves.length) {
       const st = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.6), new THREE.MeshStandardMaterial({ transparent: true, map: T.canvasTex(640, 240, (c, w, h) => {

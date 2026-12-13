@@ -133,3 +133,42 @@ body.touring #hud > :not(.top-right), body.touring #crosshair, body.touring #pro
 @media (max-width: 760px) { #wallet { display: none; } #tour-btn, #mybag { font-size: 12px; padding: 6px 9px; } }
 #enter-tour { margin: 14px 0 20px; padding: 13px 22px; font-size: 18px; letter-spacing: 1px; color: #ecd9a6; background: rgba(10, 9, 14, .55) !important; border: 1px solid rgba(216, 189, 122, .6); border-radius: 8px; cursor: pointer; }
 #enter-tour:hover { background: rgba(216, 189, 122, .15) !important; }
+
+/* ---------- responsive polish ---------- */
+.top-right button, #search, #panel, .modal { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.top-right button { transition: background .15s, border-color .15s; }
+.top-right button:hover { background: rgba(216, 189, 122, .16); border-color: rgba(216, 189, 122, .6); }
+.brand, .top-right { top: calc(18px + env(safe-area-inset-top)); }
+.brand { left: calc(20px + env(safe-area-inset-left)); }
+.top-right { right: calc(20px + env(safe-area-inset-right)); }
+.attribution { bottom: calc(18px + env(safe-area-inset-bottom)); }
+#mbtns { right: calc(16px + env(safe-area-inset-right)); bottom: calc(26px + env(safe-area-inset-bottom)); }
+#start { overflow-y: auto; }
+.start-card { margin: auto; }
+/* big monitors: scale the interface up so it doesn't look tiny */
+@media (min-width: 1600px) and (min-height: 860px) { .brand, .search, .top-right, .hint, .attribution, #near, #prompt, #panel, .start-card, .modal, #cap-title, #cap-sub, #wallets { zoom: 1.2; } }
+@media (min-width: 2300px) and (min-height: 1200px) { .brand, .search, .top-right, .hint, .attribution, #near, #prompt, #panel, .start-card, .modal, #cap-title, #cap-sub, #wallets { zoom: 1.5; } }
+/* phones and tablets: comfortable start buttons */
+@media (max-width: 520px) {
+  .start-btns { flex-direction: column; align-items: stretch; padding: 0 28px; gap: 0; }
+  #enter, #enter-tour { margin: 6px 0; }
+  .start-card { padding: 20px 16px; }
+}
+/* phones held sideways (short screens with touch) */
+@media (pointer: coarse) and (max-height: 520px) {
+  .brand { display: none; }
+  .search { display: none; }
+  body.searching .search { display: block; top: 8px; left: 12px; width: 44vw; transform: none; }
+  .top-right { top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); gap: 6px; }
+  .top-right button { padding: 5px 9px; font-size: 12px; }
+  #wallet { display: none; }
+  #panel { top: 8px; left: calc(10px + env(safe-area-inset-left)); right: auto; width: min(360px, 46vw); max-height: calc(100vh - 16px); padding: 12px 14px; }
+  #panel h2 { font-size: 20px; } #p-chart { height: 32px; margin: 4px 0; } #panel dl { gap: 3px 10px; font-size: 13px; margin: 6px 0; }
+  .start-card { padding: 10px 16px; } .start-card .loader-title { font-size: 26px; letter-spacing: 5px; } .controls { font-size: 12px; line-height: 1.6; }
+  #enter, #enter-tour { margin: 8px 0 10px; padding: 9px 18px; font-size: 16px; }
+  .start-foot { margin-top: 6px; }
+  #mbtns { grid-template-columns: 48px 48px; gap: 8px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  #near { bottom: 18px; }
+  #caption { bottom: 5vh; }
+  .modal { max-height: 92vh; padding: 14px 16px 10px; }
+}

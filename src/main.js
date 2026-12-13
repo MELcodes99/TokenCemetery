@@ -5,7 +5,6 @@ import { makeTextures } from './world/textures.js';
 import { makeMaterials, buildWorld } from './world/world.js';
 import { buildNamedGraves, namedPlots } from './world/graves.js';
 import { buildChapel, inChapelArea, chapelFloor } from './world/chapel.js';
-import { installHeightFog } from './world/fog.js';
 import { makeFx } from './world/fx.js';
 import { makeComposer } from './post.js';
 import { createAmbience } from './audio.js';
@@ -16,12 +15,15 @@ import { makeTour } from './tour.js';
 import { fmtUsd, fmtDates, fmtLifespan } from './world/format.js';
 
 const $ = (id) => document.getElementById(id);
+// moonlight shadows keep 28% of the light (sky scatter), so shade looks like shade instead of black holes
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  'directLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
+  'directLight.color *= all( bvec2( directLight.visible, receiveShadow ) ) ? mix( 0.28, 1.0, getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) ) : 1.0;');
 const params = new URLSearchParams(location.search);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const isSmall = window.innerWidth < 760;
 const quality = params.get('q') || (isTouch || isSmall ? 'low' : 'high');
 if (isTouch) document.body.classList.add('touch');
-installHeightFog({ base: 0.0, falloff: 1.1, density: 0.08 });
 const status = (t) => { const el = $('loader-status'); if (el) el.textContent = t; return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0))); };
 
 async function loadGraves() {
@@ -44,7 +46,7 @@ async function main() {
   $('app').appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x1c2439, 0.024);
+  scene.fog = null; // no fog: clear night air
   const camera = new THREE.PerspectiveCamera(isSmall ? 70 : 62, window.innerWidth / window.innerHeight, 0.05, 400);
   scene.add(camera);
 
@@ -406,7 +408,7 @@ async function main() {
 
   // ---------- loop ----------
   const clock = new THREE.Clock();
-  let lightTimer = 0, frames = 0, perfTime = 0, first = true, lastNow = performance.now();
+  let lightTimer = 0, frames = 0, perfTime = 0, first = true, lastNow = performance.now(), drops = 0, good = 0;
   const frame = () => {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
     player.update(dt, t); tour.update(dt);
@@ -414,23 +416,25 @@ async function main() {
     ctx.fx.updateLights(camera.position, t, dt, lightTimer <= 0);
     if (lightTimer <= 0) lightTimer = 0.3;
     for (const f of ctx.flickers) {
-      const k = 0.82 + 0.12 * Math.sin(t * 17 + f.phase) + 0.08 * Math.sin(t * 31 + f.phase * 2) + 0.05 * Math.random();
-      if (f.flame) { f.flame.scale.y = 2.6 * (0.9 + 0.15 * k); f.flame2.scale.y = 2.5 * (0.9 + 0.18 * k); }
+      const k = 0.5 + 0.5 * Math.sin(t * 3.7 + f.phase) * Math.sin(t * 1.9 + f.phase * 1.7);
+      if (f.flame) { f.flame.scale.y = 2.6 * (0.95 + 0.06 * k); f.flame2.scale.y = 2.5 * (0.95 + 0.07 * k); }
     }
     if (ctx.uniforms.time) ctx.uniforms.time.value = t;
     world.updaters.forEach((u) => u(t, dt, camera));
     if (frames % 6 === 0) updateFacing();
-    const lt = (player.mode === 'read' ? 1.6 : 0.85) * (0.94 + 0.04 * Math.sin(t * 9) + 0.02 * Math.random());
+    const lt = (player.mode === 'read' ? 1.6 : 0.85) * (0.98 + 0.02 * Math.sin(t * 2.1));
     lantern.intensity += (lt - lantern.intensity) * Math.min(1, dt * 4);
     if (first) { renderer.shadowMap.needsUpdate = true; first = false; }
     post.render(t);
 
     // keep it smooth: lower resolution if frames are slow, raise it when there is headroom
     const nowMs = performance.now(); frames++; perfTime += (nowMs - lastNow) / 1000; lastNow = nowMs;
-    if (frames % 90 === 0 && !params.get('fixed')) {
-      const fps = 90 / perfTime; perfTime = 0;
-      if (fps < 40 && pixelRatio > minPR) { pixelRatio = Math.max(minPR, pixelRatio - 0.1); applySize(); }
-      else if (fps > 56 && pixelRatio < maxPR) { pixelRatio = Math.min(maxPR, pixelRatio + 0.1); applySize(); }
+    if (frames % 180 === 0 && !params.get('fixed')) { // judge over ~3 s; change rarely so the image never 'breathes'
+      const fps = 180 / perfTime; perfTime = 0;
+      if (t > 4 && !document.hidden) {
+        if (fps < 42 && pixelRatio > minPR) { pixelRatio = Math.max(minPR, +(pixelRatio - 0.15).toFixed(2)); drops++; good = 0; applySize(); }
+        else if (fps > 58 && pixelRatio < maxPR && drops < 2 && ++good >= 3) { pixelRatio = Math.min(maxPR, +(pixelRatio + 0.15).toFixed(2)); good = 0; applySize(); }
+      }
     }
     requestAnimationFrame(frame);
   };
